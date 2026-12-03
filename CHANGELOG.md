@@ -17,6 +17,8 @@ No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
   `foreignObject`, event handlers, remote assets, entities, shadows and a missing `viewBox`,
   `<title>` or `<desc>`, one message each; output is SVG, PNG or a static editorial page. Every
   upstream example is vendored as the type's example (`scripts/vendor_diagram_design.py`).
+- README and docs gallery of the 54 Diagram Design types (`docs/assets/diagram-design/`), regenerated
+  with `uv run python scripts/build_interactive_gallery.py`.
 - `uml://examples` points to `uml://examples/{diagram_type}` for examples over 8 KB instead of
   inlining them.
 - README gallery of all 37 Kroki catalog types (`docs/assets/kroki/`), regenerated with
@@ -128,6 +130,11 @@ No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
   home, and the compatibility page in the nav. The README is shorter and points to these pages.
 - The README shows the MCP App recording as an animated GIF that links to the full video,
   because GitHub does not play videos referenced from repository files.
+
+### Fixed
+
+- Diagram Design examples `process`, `loop` and `dp-integration` rasterised black: the vendor
+  script now inlines `:root` CSS custom properties, which resvg does not resolve.
 
 ## [1.4.0] - 2026-11-05
 

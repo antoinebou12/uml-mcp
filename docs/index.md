@@ -1,6 +1,6 @@
 ---
 title: UML-MCP
-description: "Diagram generation via the Model Context Protocol: 52 diagram types, from UML, Mermaid, D2 and C4 to interactive architecture and LLM diagrams, shown inside the chat."
+description: "Diagram generation via the Model Context Protocol: 106 diagram types, from UML, Mermaid, D2 and C4 to interactive architecture, LLM and editorial diagrams, shown inside the chat."
 hide:
   - navigation
   - toc
@@ -8,8 +8,9 @@ hide:
 
 # UML-MCP
 
-UML-MCP renders diagrams from source supplied by an AI assistant. It supports 52 diagram
-types: 37 through Kroki and 15 interactive types from ten bundled plugins. Clients receive
+UML-MCP renders diagrams from source supplied by an AI assistant. It supports 106 diagram
+types: 37 through Kroki, 15 interactive types from ten bundled plugins and 54 editorial SVG
+types from the [Diagram Design plugin](plugins/diagram-design.md). Clients receive
 an inline image or a rendered file; clients with MCP Apps also open an interactive
 [viewer](integrations/mcp-app.md) inside the chat.
 
@@ -53,7 +54,7 @@ sequenceDiagram
 
 <div class="grid cards" markdown>
 
--   :material-shape-plus:{ .lg .middle } **52 diagram types**
+-   :material-shape-plus:{ .lg .middle } **106 diagram types**
 
     ---
 

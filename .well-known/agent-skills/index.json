@@ -181,7 +181,7 @@
       "type": "context",
       "description": "Draws a Data flow as editorial SVG for uml-mcp (diagram_type=design_data_flow, bundled plugin diagram-design). Use when the user asks for role-scoped data flow: who does what at each pipeline step; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_data_flow/SKILL.md",
-      "sha256": "77164c2ccef65bdbd12d26f9a3436ef9eb428f664e11a7986b05ffc272960942"
+      "sha256": "925b1d1a0ac00ed17a5cecef1a139cdc50e4952527f37f77f841c77a878fb96f"
     },
     {
       "name": "design_db_schema",
@@ -209,7 +209,7 @@
       "type": "context",
       "description": "Draws a DP integration as editorial SVG for uml-mcp (diagram_type=design_dp_integration, bundled plugin diagram-design). Use when the user asks for integration topology of a data platform \u2014 sources \u2192 core \u2192 consumers; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_dp_integration/SKILL.md",
-      "sha256": "6f27bdcc92cb29fa297894ff8e20a8f148870438b2193731c7de8186b5856984"
+      "sha256": "1f18420c53c05a1e29f38d8dc2733f2bb385f78cac5d6e2a27dbf01e3bbf780a"
     },
     {
       "name": "design_dp_security_matrix",
@@ -321,7 +321,7 @@
       "type": "context",
       "description": "Draws a Loop as editorial SVG for uml-mcp (diagram_type=design_loop, bundled plugin diagram-design). Use when the user asks for reinforcing cycle; the last step feeds the first and a hub accumulates state; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_loop/SKILL.md",
-      "sha256": "31a0e3fb011c29f376a34d8e7886fd001bfd8bfc5a7ea3d029166a58415c78c6"
+      "sha256": "9aeb5bdbcb6c872dae4e6fa06a761f2030088947695f16d4885403a806f72074"
     },
     {
       "name": "design_medallion",

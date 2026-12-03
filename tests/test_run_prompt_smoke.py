@@ -19,7 +19,8 @@ def test_design_prompt_passes_in_a_fresh_server():
     }:
         pytest.skip("diagram-design entry point not installed in this environment")
     # A subprocess: other tests reconfigure the shared in-process server.
-    env = {**os.environ, "USE_REAL_FASTMCP": "1", "PYTHONIOENCODING": "utf-8"}
+    env = dict(os.environ)
+    env.update(USE_REAL_FASTMCP="1", PYTHONIOENCODING="utf-8")
     for key in ("MCP_URL_ONLY", "MOCK_FASTMCP", "UML_MCP_CONFIG"):
         env.pop(key, None)
     run = subprocess.run(
@@ -30,7 +31,6 @@ def test_design_prompt_passes_in_a_fresh_server():
             "design",
         ],
         capture_output=True,
-        text=True,
         encoding="utf-8",
         env=env,
         timeout=300,

@@ -28,7 +28,7 @@ Colours live in the SVG. Use the house tokens from the guide (light paper `#f5f5
 
 ## Example source
 
-Read `uml://examples/design_loop`: the upstream light example (6 KB), which validates and renders as is. Start a new drawing from `uml://templates/design_loop`.
+Read `uml://examples/design_loop`: the upstream light example (5 KB), which validates and renders as is. Start a new drawing from `uml://templates/design_loop`.
 
 ## Type guide: Loop
 
