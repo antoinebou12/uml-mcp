@@ -106,6 +106,231 @@ values in the guide before sending. `theme` does not recolour these types.
 
 The guide table in `skill://uml-mcp-guides/diagram-design/SKILL.md` says when to use each one.
 
+## Gallery
+
+The upstream example of every type, rendered by UML-MCP. Regenerate the previews with
+`uv run python scripts/build_interactive_gallery.py`.
+
+<div class="grid cards plugin-gallery" markdown>
+
+-   ![Architecture](../assets/diagram-design/design_architecture.png)
+
+    `design_architecture` · Architecture
+
+-   ![Architecture delta](../assets/diagram-design/design_architecture_delta.png)
+
+    `design_architecture_delta` · Architecture delta
+
+-   ![IT current-state](../assets/diagram-design/design_it_state.png)
+
+    `design_it_state` · IT current-state
+
+-   ![Flowchart](../assets/diagram-design/design_flowchart.png)
+
+    `design_flowchart` · Flowchart
+
+-   ![Sequence](../assets/diagram-design/design_sequence.png)
+
+    `design_sequence` · Sequence
+
+-   ![State machine](../assets/diagram-design/design_state.png)
+
+    `design_state` · State machine
+
+-   ![ER / data model](../assets/diagram-design/design_er.png)
+
+    `design_er` · ER / data model
+
+-   ![Steps](../assets/diagram-design/design_steps.png)
+
+    `design_steps` · Steps
+
+-   ![Timeline](../assets/diagram-design/design_timeline.png)
+
+    `design_timeline` · Timeline
+
+-   ![Git graph](../assets/diagram-design/design_git_graph.png)
+
+    `design_git_graph` · Git graph
+
+-   ![Swimlane](../assets/diagram-design/design_swimlane.png)
+
+    `design_swimlane` · Swimlane
+
+-   ![Quadrant](../assets/diagram-design/design_quadrant.png)
+
+    `design_quadrant` · Quadrant
+
+-   ![Radar / Spider](../assets/diagram-design/design_radar.png)
+
+    `design_radar` · Radar / Spider
+
+-   ![Polar chart](../assets/diagram-design/design_polar.png)
+
+    `design_polar` · Polar chart
+
+-   ![Loop](../assets/diagram-design/design_loop.png)
+
+    `design_loop` · Loop
+
+-   ![Nested](../assets/diagram-design/design_nested.png)
+
+    `design_nested` · Nested
+
+-   ![Tree](../assets/diagram-design/design_tree.png)
+
+    `design_tree` · Tree
+
+-   ![Org chart](../assets/diagram-design/design_org_chart.png)
+
+    `design_org_chart` · Org chart
+
+-   ![Layer stack](../assets/diagram-design/design_layers.png)
+
+    `design_layers` · Layer stack
+
+-   ![Exploded axonometric](../assets/diagram-design/design_exploded.png)
+
+    `design_exploded` · Exploded axonometric
+
+-   ![Axonometric plan](../assets/diagram-design/design_axonometric_plan.png)
+
+    `design_axonometric_plan` · Axonometric plan
+
+-   ![Venn](../assets/diagram-design/design_venn.png)
+
+    `design_venn` · Venn
+
+-   ![Pyramid / funnel](../assets/diagram-design/design_pyramid.png)
+
+    `design_pyramid` · Pyramid / funnel
+
+-   ![Bar chart](../assets/diagram-design/design_bar.png)
+
+    `design_bar` · Bar chart
+
+-   ![Waterfall](../assets/diagram-design/design_waterfall.png)
+
+    `design_waterfall` · Waterfall
+
+-   ![Treemap](../assets/diagram-design/design_treemap.png)
+
+    `design_treemap` · Treemap
+
+-   ![Heatmap](../assets/diagram-design/design_heatmap.png)
+
+    `design_heatmap` · Heatmap
+
+-   ![Line chart](../assets/diagram-design/design_line.png)
+
+    `design_line` · Line chart
+
+-   ![Gantt](../assets/diagram-design/design_gantt.png)
+
+    `design_gantt` · Gantt
+
+-   ![Scatter plot](../assets/diagram-design/design_scatter.png)
+
+    `design_scatter` · Scatter plot
+
+-   ![High-Level](../assets/diagram-design/design_high_level.png)
+
+    `design_high_level` · High-Level
+
+-   ![Process](../assets/diagram-design/design_process.png)
+
+    `design_process` · Process
+
+-   ![Medallion](../assets/diagram-design/design_medallion.png)
+
+    `design_medallion` · Medallion
+
+-   ![Data flow](../assets/diagram-design/design_data_flow.png)
+
+    `design_data_flow` · Data flow
+
+-   ![DP integration](../assets/diagram-design/design_dp_integration.png)
+
+    `design_dp_integration` · DP integration
+
+-   ![DP security matrix](../assets/diagram-design/design_dp_security_matrix.png)
+
+    `design_dp_security_matrix` · DP security matrix
+
+-   ![Sankey](../assets/diagram-design/design_sankey.png)
+
+    `design_sankey` · Sankey
+
+-   ![Fishbone](../assets/diagram-design/design_fishbone.png)
+
+    `design_fishbone` · Fishbone
+
+-   ![Wardley map](../assets/diagram-design/design_wardley.png)
+
+    `design_wardley` · Wardley map
+
+-   ![Kanban](../assets/diagram-design/design_kanban.png)
+
+    `design_kanban` · Kanban
+
+-   ![User journey](../assets/diagram-design/design_journey.png)
+
+    `design_journey` · User journey
+
+-   ![Service blueprint](../assets/diagram-design/design_service_blueprint.png)
+
+    `design_service_blueprint` · Service blueprint
+
+-   ![Deployment](../assets/diagram-design/design_deployment.png)
+
+    `design_deployment` · Deployment
+
+-   ![Dependency graph](../assets/diagram-design/design_dependency.png)
+
+    `design_dependency` · Dependency graph
+
+-   ![UML class](../assets/diagram-design/design_uml_class.png)
+
+    `design_uml_class` · UML class
+
+-   ![Story map](../assets/diagram-design/design_story_map.png)
+
+    `design_story_map` · Story map
+
+-   ![Database schema](../assets/diagram-design/design_db_schema.png)
+
+    `design_db_schema` · Database schema
+
+-   ![SBGN](../assets/diagram-design/design_sbgn.png)
+
+    `design_sbgn` · SBGN
+
+-   ![Requirement traceability](../assets/diagram-design/design_requirement_traceability.png)
+
+    `design_requirement_traceability` · Requirement traceability
+
+-   ![Event modeling](../assets/diagram-design/design_event_modeling.png)
+
+    `design_event_modeling` · Event modeling
+
+-   ![Unit Grid](../assets/diagram-design/design_unit_grid.png)
+
+    `design_unit_grid` · Unit Grid
+
+-   ![Schedule network](../assets/diagram-design/design_schedule_network.png)
+
+    `design_schedule_network` · Schedule network
+
+-   ![Packet structure](../assets/diagram-design/design_packet_structure.png)
+
+    `design_packet_structure` · Packet structure
+
+-   ![Procedure chart](../assets/diagram-design/design_procedure_chart.png)
+
+    `design_procedure_chart` · Procedure chart
+
+</div>
+
 ## Updating from upstream
 
 The examples, catalog and type guides are vendored at a pinned commit (recorded in

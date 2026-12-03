@@ -28,7 +28,7 @@ Colours live in the SVG. Use the house tokens from the guide (light paper `#f5f5
 
 ## Example source
 
-Read `uml://examples/design_data_flow`: the upstream light example (12 KB), which validates and renders as is. Start a new drawing from `uml://templates/design_data_flow`.
+Read `uml://examples/design_data_flow`: the upstream light example (11 KB), which validates and renders as is. Start a new drawing from `uml://templates/design_data_flow`.
 
 ## Type guide: Data flow
 

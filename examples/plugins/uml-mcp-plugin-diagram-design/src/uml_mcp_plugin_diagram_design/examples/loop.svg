@@ -1,18 +1,17 @@
 <svg viewBox="0 0 1040 680" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="loop-title loop-desc">
       <title id="loop-title">The self-improving loop</title>
       <desc id="loop-desc">Six stations flow clockwise from Capture through Learn and back to Capture. Each station writes shared state into one central memory hub, with Decide highlighted as the human approval gate.</desc>
-  <style><![CDATA[:root { --paper: #f5f5f5; --ink: #2d3142; --muted: #4f5d75; --soft: #5a6580; --accent: #bf4520; --accent-tint: rgba(191,69,32,0.08); --link: #2e5aa8; --sans: 'Geist', system-ui, sans-serif; --serif: 'Instrument Serif', serif; --mono: 'Geist Mono', ui-monospace, monospace; }
-.ring { fill: none; stroke: var(--muted); stroke-width: 1.2; }
-.spoke { fill: none; stroke: var(--soft); stroke-width: 1; stroke-dasharray: 5 4; }
-.station { fill: var(--paper); stroke: var(--ink); stroke-width: 1; }
-.station.focal { fill: var(--accent-tint); stroke: var(--accent); stroke-width: 1.2; }
-.hub { fill: var(--ink); }
-.node-name { fill: var(--ink); font: 600 12px var(--sans); text-anchor: middle; }
-.focal-name { fill: var(--accent); }
-.sublabel { fill: var(--soft); font: 400 8px var(--mono); text-anchor: middle; }
-.hub-name { fill: var(--paper); font: 600 16px var(--sans); text-anchor: middle; }
-.hub-sub { fill: var(--paper); opacity: 0.72; font: 400 8px var(--mono); text-anchor: middle; }
-.arrow-label { fill: var(--soft); font: 400 8px var(--mono); letter-spacing: 0.06em; text-anchor: middle; }]]></style>
+  <style><![CDATA[.ring { fill: none; stroke: #4f5d75; stroke-width: 1.2; }
+.spoke { fill: none; stroke: #5a6580; stroke-width: 1; stroke-dasharray: 5 4; }
+.station { fill: #f5f5f5; stroke: #2d3142; stroke-width: 1; }
+.station.focal { fill: rgba(191,69,32,0.08); stroke: #bf4520; stroke-width: 1.2; }
+.hub { fill: #2d3142; }
+.node-name { fill: #2d3142; font: 600 12px 'Geist', system-ui, sans-serif; text-anchor: middle; }
+.focal-name { fill: #bf4520; }
+.sublabel { fill: #5a6580; font: 400 8px 'Geist Mono', ui-monospace, monospace; text-anchor: middle; }
+.hub-name { fill: #f5f5f5; font: 600 16px 'Geist', system-ui, sans-serif; text-anchor: middle; }
+.hub-sub { fill: #f5f5f5; opacity: 0.72; font: 400 8px 'Geist Mono', ui-monospace, monospace; text-anchor: middle; }
+.arrow-label { fill: #5a6580; font: 400 8px 'Geist Mono', ui-monospace, monospace; letter-spacing: 0.06em; text-anchor: middle; }]]></style>
       <defs>
         <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.10)"/></pattern>
         <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>

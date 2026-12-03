@@ -28,7 +28,7 @@ Colours live in the SVG. Use the house tokens from the guide (light paper `#f5f5
 
 ## Example source
 
-Read `uml://examples/design_dp_integration`: the upstream light example (14 KB), which validates and renders as is. Start a new drawing from `uml://templates/design_dp_integration`.
+Read `uml://examples/design_dp_integration`: the upstream light example (13 KB), which validates and renders as is. Start a new drawing from `uml://templates/design_dp_integration`.
 
 ## Type guide: DP integration
 

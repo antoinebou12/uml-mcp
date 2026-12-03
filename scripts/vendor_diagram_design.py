@@ -90,6 +90,35 @@ def svg_css(page_css: str, svg: str) -> str:
     return "\n".join(" ".join(rule.split()) for rule in kept)
 
 
+_VAR = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,\s*((?:[^()]|\([^()]*\))*))?\)")
+
+
+def resolve_vars(svg: str, css: str) -> tuple[str, str]:
+    """Inline ``:root`` custom properties: resvg and many viewers ignore var()."""
+    values: dict[str, str] = {}
+    rest = []
+    for prelude, block in _rules(css):
+        if prelude.startswith(":root"):
+            for name, value in re.findall(r"(--[\w-]+)\s*:\s*([^;}]+)", block):
+                values[name] = value.strip()
+        else:
+            rest.append(f"{prelude} {block}")
+
+    def substitute(text: str) -> str:
+        for _ in range(8):  # properties may reference other properties
+            new = _VAR.sub(
+                lambda m: values.get(m[1], (m[2] or "").strip() or m[0]), text
+            )
+            if new == text:
+                break
+            text = new
+        if "var(--" in text:
+            raise ValueError(f"unresolved CSS variable in: {text[:80]!r}")
+        return text
+
+    return substitute(svg), substitute("\n".join(rest))
+
+
 def _svg_rules(page_css: str, svg: str) -> list[str]:
     kept = []
     for prelude, block in _rules(page_css):
@@ -173,6 +202,7 @@ def example_svg(html: str) -> str:
     css = svg_css(
         "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", html, re.DOTALL)), svg
     )
+    svg, css = resolve_vars(svg, css)
     if css:
         # After <title>/<desc> so assistive tech still finds them first.
         anchor = svg.find("</desc>")

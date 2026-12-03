@@ -261,11 +261,26 @@ def test_vendor_refuses_html_labels_it_cannot_convert():
         )
 
 
+def test_vendor_inlines_css_custom_properties():
+    """resvg ignores var(): unresolved fills rasterise black."""
+    svg, css = vendor.resolve_vars(
+        '<rect fill="var(--paper)"/><circle fill="var(--missing, #fff)"/>',
+        ":root {--ink:#222;--paper:#f5f5f5;--line:var(--ink)}\n"
+        ".node {stroke:var(--line);fill:rgba(0,0,0,.1)}",
+    )
+    assert svg == '<rect fill="#f5f5f5"/><circle fill="#fff"/>'
+    assert css == ".node {stroke:#222;fill:rgba(0,0,0,.1)}"
+    with pytest.raises(ValueError, match="unresolved CSS variable"):
+        vendor.resolve_vars('<rect fill="var(--nope)"/>', "")
+
+
 def test_vendored_files_match_the_catalog():
     package = ROOT / "examples/plugins/uml-mcp-plugin-diagram-design"
     examples = package / "src/uml_mcp_plugin_diagram_design/examples"
     keys = set(catalog()["types"])
     assert {p.stem for p in examples.glob("*.svg")} == keys
+    for example in examples.glob("*.svg"):
+        assert "var(--" not in example.read_text(encoding="utf-8"), example.name
     refs = package / "upstream/references"
     assert {e["reference"] for e in catalog()["types"].values()} <= {
         p.name for p in refs.iterdir()

@@ -5,7 +5,8 @@ description: "Extend UML-MCP with extra MCP tools and diagram renderers from ins
 
 # Plugins
 
-Ten bundled plugins provide 15 interactive diagram types. Browse their previews
+Ten bundled plugins provide 15 interactive diagram types, and the
+[Diagram Design plugin](diagram-design.md) adds 54 editorial SVG types. Browse the interactive previews
 below, or [open the local viewer](../integrations/mcp-app.md#local-viewer-preview)
 to try them with live controls.
 

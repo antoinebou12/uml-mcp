@@ -1,4 +1,7 @@
-"""Render each bundled interactive diagram example for the README gallery.
+"""Render each bundled plugin diagram example for the README gallery.
+
+Interactive plugin types go to ``docs/assets/interactive``; the 54 ``design_*`` types
+of the diagram-design plugin go to ``docs/assets/diagram-design``.
 
 Run with ``uv run python scripts/build_interactive_gallery.py``.
 """
@@ -27,12 +30,11 @@ RENDERERS = (
     ("trace", "TraceRenderer"),
     ("c4", "C4Renderer"),
     ("timeline", "TimelineRenderer"),
+    ("diagram_design", "DiagramDesignRenderer"),
 )
 
 
 def main() -> None:
-    destination = ROOT / "docs/assets/interactive"
-    destination.mkdir(parents=True, exist_ok=True)
     for module, class_name in RENDERERS:
         renderer = getattr(
             importlib.import_module(f"uml_mcp_plugin_{module}"), class_name
@@ -47,6 +49,9 @@ def main() -> None:
             png = svg_to_png(svg, zoom=1.5)
             if not png:
                 raise RuntimeError(f"Could not rasterize {diagram_type}")
+            folder = "diagram-design" if module == "diagram_design" else "interactive"
+            destination = ROOT / "docs/assets" / folder
+            destination.mkdir(parents=True, exist_ok=True)
             (destination / f"{diagram_type}.png").write_bytes(png)
             print(diagram_type)
 

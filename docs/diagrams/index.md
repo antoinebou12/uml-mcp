@@ -16,7 +16,7 @@ UML-MCP exposes 30+ diagram types through a single tool surface. This page is th
 
 ## Sample renders
 
-Every Kroki catalog type is rendered in the [README Kroki gallery](../../README.md#kroki-diagrams)
+Every Kroki catalog type is rendered in the [README Kroki gallery](https://github.com/antoinebou12/uml-mcp/blob/main/README.md#kroki-diagrams)
 (`docs/assets/kroki/`). A few highlights:
 
 ![Class diagram](../assets/catalog/class.png){ width="280" }

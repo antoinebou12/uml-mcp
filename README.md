@@ -20,6 +20,7 @@ that turns a description or diagram source into a rendered diagram, inside the c
 [**Quick start**](#quick-start) ·
 [**Kroki diagrams**](#kroki-diagrams) ·
 [**Interactive diagrams**](#interactive-diagrams) ·
+[**Diagram Design**](#diagram-design) ·
 [**Changelog**](CHANGELOG.md) ·
 [**Contributing**](CONTRIBUTING.md)
 
@@ -46,10 +47,11 @@ as an inline PNG and SVG.
 
 ## Why UML-MCP
 
-- **52 diagram types.** 37 through [Kroki](https://kroki.io/) (UML, Mermaid, D2, Graphviz, C4, BPMN,
-  ERD, TikZ...) and 15 interactive ones, including cloud and stack diagrams with real logos,
-  architecture, workflow and sequence diagrams, 2D/3D LLM visualisations, database schemas,
-  dependency graphs, statecharts, agent traces, C4 models and timelines.
+- **106 diagram types.** 37 through [Kroki](https://kroki.io/) (UML, Mermaid, D2, Graphviz, C4, BPMN,
+  ERD, TikZ...), 15 interactive ones (cloud and stack diagrams with real logos, architecture,
+  workflow and sequence diagrams, 2D/3D LLM visualisations, database schemas, dependency graphs,
+  statecharts, agent traces, C4 models and timelines) and 54 editorial SVG types from
+  [diagram-design](https://github.com/cathrynlavery/diagram-design).
 - **Shows up in the chat.** Every client gets an inline image plus links to the rendered file and
   an editable playground. Clients with [MCP Apps](https://modelcontextprotocol.io/) also get an
   interactive viewer.
@@ -129,11 +131,9 @@ page in the viewer and to a static SVG and PNG everywhere else.
 | [Agent traces](docs/plugins/trace.md) | `agent_trace` | An agent run as a waterfall and a flow: LLM, tool and retrieval steps with tokens, cost, retries and the critical path |
 | [C4 model](docs/plugins/c4.md) | `c4_model` | One model, three C4 levels: click a system to open its containers, a container for its components |
 | [Timeline](docs/plugins/timeline.md) | `timeline` | Roadmaps with swimlanes, phases, milestones, releases and dependency arrows; zoom from quarters to days |
-| [Diagram Design](docs/plugins/diagram-design.md) | `design_*` (54 types) | Editorial, hand-drawn SVG in the [diagram-design](https://github.com/cathrynlavery/diagram-design) house style: architecture, flowchart, quadrant, Sankey, Gantt, Wardley and more |
 
 Each image links to the plugin guide. The [complete smoke-test prompt](tests/prompts/all_interactive_plugins_smoke_test.md)
-covers every interactive type, both themes, browser interactions and file exports; the
-[Diagram Design prompt](tests/prompts/diagram_design_smoke_test.md) covers the 54 `design_*` types.
+covers every interactive type, both themes, browser interactions and file exports.
 
 | | | |
 | --- | --- | --- |
@@ -164,6 +164,44 @@ covers every interactive type, both themes, browser interactions and file export
 Send that as `stack_diagram` and you get the GitHub and Vercel logos, two numbered steps and a
 dashed deploy edge. The [plugins guide](docs/plugins/index.md) has example prompts for every type
 and shows how to [write your own](docs/plugins/authoring.md).
+
+## Diagram Design
+
+The bundled [Diagram Design plugin](docs/plugins/diagram-design.md) adds the 54 editorial diagram
+types of [diagram-design](https://github.com/cathrynlavery/diagram-design) by Cathryn Lavery (MIT).
+Each upstream type is its own `design_<type>`: the agent reads that type's guide and the house
+style, draws one SVG by hand, and UML-MCP checks it (no scripts, no remote assets, a `<title>`
+and `<desc>`) before rendering it as a static page, SVG or PNG.
+
+| | |
+| --- | --- |
+| Types | 54 `design_*` types: architecture, flowchart, sequence, quadrant, Sankey, Gantt, Wardley, treemap, Venn... |
+| Source | [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design), vendored with `scripts/vendor_diagram_design.py` |
+| Smoke test | [Diagram Design prompt](tests/prompts/diagram_design_smoke_test.md) renders all 54 types |
+
+The previews below are the upstream examples rendered by UML-MCP. Regenerate them with
+`uv run python scripts/build_interactive_gallery.py`.
+
+| | | |
+| --- | --- | --- |
+| [![Architecture](docs/assets/diagram-design/design_architecture.png)](docs/plugins/diagram-design.md)<br>`design_architecture` | [![Architecture delta](docs/assets/diagram-design/design_architecture_delta.png)](docs/plugins/diagram-design.md)<br>`design_architecture_delta` | [![IT current-state](docs/assets/diagram-design/design_it_state.png)](docs/plugins/diagram-design.md)<br>`design_it_state` |
+| [![Flowchart](docs/assets/diagram-design/design_flowchart.png)](docs/plugins/diagram-design.md)<br>`design_flowchart` | [![Sequence](docs/assets/diagram-design/design_sequence.png)](docs/plugins/diagram-design.md)<br>`design_sequence` | [![State machine](docs/assets/diagram-design/design_state.png)](docs/plugins/diagram-design.md)<br>`design_state` |
+| [![ER / data model](docs/assets/diagram-design/design_er.png)](docs/plugins/diagram-design.md)<br>`design_er` | [![Steps](docs/assets/diagram-design/design_steps.png)](docs/plugins/diagram-design.md)<br>`design_steps` | [![Timeline](docs/assets/diagram-design/design_timeline.png)](docs/plugins/diagram-design.md)<br>`design_timeline` |
+| [![Git graph](docs/assets/diagram-design/design_git_graph.png)](docs/plugins/diagram-design.md)<br>`design_git_graph` | [![Swimlane](docs/assets/diagram-design/design_swimlane.png)](docs/plugins/diagram-design.md)<br>`design_swimlane` | [![Quadrant](docs/assets/diagram-design/design_quadrant.png)](docs/plugins/diagram-design.md)<br>`design_quadrant` |
+| [![Radar / Spider](docs/assets/diagram-design/design_radar.png)](docs/plugins/diagram-design.md)<br>`design_radar` | [![Polar chart](docs/assets/diagram-design/design_polar.png)](docs/plugins/diagram-design.md)<br>`design_polar` | [![Loop](docs/assets/diagram-design/design_loop.png)](docs/plugins/diagram-design.md)<br>`design_loop` |
+| [![Nested](docs/assets/diagram-design/design_nested.png)](docs/plugins/diagram-design.md)<br>`design_nested` | [![Tree](docs/assets/diagram-design/design_tree.png)](docs/plugins/diagram-design.md)<br>`design_tree` | [![Org chart](docs/assets/diagram-design/design_org_chart.png)](docs/plugins/diagram-design.md)<br>`design_org_chart` |
+| [![Layer stack](docs/assets/diagram-design/design_layers.png)](docs/plugins/diagram-design.md)<br>`design_layers` | [![Exploded axonometric](docs/assets/diagram-design/design_exploded.png)](docs/plugins/diagram-design.md)<br>`design_exploded` | [![Axonometric plan](docs/assets/diagram-design/design_axonometric_plan.png)](docs/plugins/diagram-design.md)<br>`design_axonometric_plan` |
+| [![Venn](docs/assets/diagram-design/design_venn.png)](docs/plugins/diagram-design.md)<br>`design_venn` | [![Pyramid / funnel](docs/assets/diagram-design/design_pyramid.png)](docs/plugins/diagram-design.md)<br>`design_pyramid` | [![Bar chart](docs/assets/diagram-design/design_bar.png)](docs/plugins/diagram-design.md)<br>`design_bar` |
+| [![Waterfall](docs/assets/diagram-design/design_waterfall.png)](docs/plugins/diagram-design.md)<br>`design_waterfall` | [![Treemap](docs/assets/diagram-design/design_treemap.png)](docs/plugins/diagram-design.md)<br>`design_treemap` | [![Heatmap](docs/assets/diagram-design/design_heatmap.png)](docs/plugins/diagram-design.md)<br>`design_heatmap` |
+| [![Line chart](docs/assets/diagram-design/design_line.png)](docs/plugins/diagram-design.md)<br>`design_line` | [![Gantt](docs/assets/diagram-design/design_gantt.png)](docs/plugins/diagram-design.md)<br>`design_gantt` | [![Scatter plot](docs/assets/diagram-design/design_scatter.png)](docs/plugins/diagram-design.md)<br>`design_scatter` |
+| [![High-Level](docs/assets/diagram-design/design_high_level.png)](docs/plugins/diagram-design.md)<br>`design_high_level` | [![Process](docs/assets/diagram-design/design_process.png)](docs/plugins/diagram-design.md)<br>`design_process` | [![Medallion](docs/assets/diagram-design/design_medallion.png)](docs/plugins/diagram-design.md)<br>`design_medallion` |
+| [![Data flow](docs/assets/diagram-design/design_data_flow.png)](docs/plugins/diagram-design.md)<br>`design_data_flow` | [![DP integration](docs/assets/diagram-design/design_dp_integration.png)](docs/plugins/diagram-design.md)<br>`design_dp_integration` | [![DP security matrix](docs/assets/diagram-design/design_dp_security_matrix.png)](docs/plugins/diagram-design.md)<br>`design_dp_security_matrix` |
+| [![Sankey](docs/assets/diagram-design/design_sankey.png)](docs/plugins/diagram-design.md)<br>`design_sankey` | [![Fishbone](docs/assets/diagram-design/design_fishbone.png)](docs/plugins/diagram-design.md)<br>`design_fishbone` | [![Wardley map](docs/assets/diagram-design/design_wardley.png)](docs/plugins/diagram-design.md)<br>`design_wardley` |
+| [![Kanban](docs/assets/diagram-design/design_kanban.png)](docs/plugins/diagram-design.md)<br>`design_kanban` | [![User journey](docs/assets/diagram-design/design_journey.png)](docs/plugins/diagram-design.md)<br>`design_journey` | [![Service blueprint](docs/assets/diagram-design/design_service_blueprint.png)](docs/plugins/diagram-design.md)<br>`design_service_blueprint` |
+| [![Deployment](docs/assets/diagram-design/design_deployment.png)](docs/plugins/diagram-design.md)<br>`design_deployment` | [![Dependency graph](docs/assets/diagram-design/design_dependency.png)](docs/plugins/diagram-design.md)<br>`design_dependency` | [![UML class](docs/assets/diagram-design/design_uml_class.png)](docs/plugins/diagram-design.md)<br>`design_uml_class` |
+| [![Story map](docs/assets/diagram-design/design_story_map.png)](docs/plugins/diagram-design.md)<br>`design_story_map` | [![Database schema](docs/assets/diagram-design/design_db_schema.png)](docs/plugins/diagram-design.md)<br>`design_db_schema` | [![SBGN](docs/assets/diagram-design/design_sbgn.png)](docs/plugins/diagram-design.md)<br>`design_sbgn` |
+| [![Requirement traceability](docs/assets/diagram-design/design_requirement_traceability.png)](docs/plugins/diagram-design.md)<br>`design_requirement_traceability` | [![Event modeling](docs/assets/diagram-design/design_event_modeling.png)](docs/plugins/diagram-design.md)<br>`design_event_modeling` | [![Unit Grid](docs/assets/diagram-design/design_unit_grid.png)](docs/plugins/diagram-design.md)<br>`design_unit_grid` |
+| [![Schedule network](docs/assets/diagram-design/design_schedule_network.png)](docs/plugins/diagram-design.md)<br>`design_schedule_network` | [![Packet structure](docs/assets/diagram-design/design_packet_structure.png)](docs/plugins/diagram-design.md)<br>`design_packet_structure` | [![Procedure chart](docs/assets/diagram-design/design_procedure_chart.png)](docs/plugins/diagram-design.md)<br>`design_procedure_chart` |
 
 ## Tools
 
@@ -201,7 +239,7 @@ uv run ruff check . && uv run ty check
 uv run uml-mcp lint --strict --min-grade A
 ```
 
-About 1,800 tests, including browser tests of every interactive page inside the MCP App viewer.
+About 2,400 tests, including browser tests of every interactive page inside the MCP App viewer.
 See [Testing](docs/testing.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
@@ -210,3 +248,5 @@ See [Testing](docs/testing.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 [PlantUML](https://plantuml.com/), [Kroki](https://kroki.io/), [Mermaid](https://mermaid.js.org/),
 [D2](https://d2lang.com/) and [D3](https://d3js.org/). Brand logos come from
 [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT) and remain trademarks of their owners.
+The `design_*` types, guides and examples come from
+[diagram-design](https://github.com/cathrynlavery/diagram-design) by Cathryn Lavery (MIT).
