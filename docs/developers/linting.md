@@ -48,7 +48,7 @@ admin dashboard's **Lint** tab and at `GET /admin/api/lint`.
 | `tool-no-description` | error | Tool has a description |
 | `tool-short-description` / `tool-long-description` | warning | 10–500 characters (aim for < 300) |
 | `tool-description-is-name` | warning | Description is more than the name |
-| `tool-no-schema` / `tool-schema-not-object` | warning / info | `inputSchema` present and of type object |
+| `tool-no-schema` / `tool-schema-not-object` | error | `inputSchema` present and of type object |
 | `prop-no-description` / `prop-no-type` | warning | Every parameter has a description and a type (`type`, `anyOf`, `$ref`, `enum`, …) |
 | `tool-no-required` / `tool-empty-schema` | info | Required parameters declared / tool takes arguments |
 | `required-not-in-properties` | error | Every required field exists |
@@ -68,7 +68,7 @@ structured output) and FastMCP practice (server instructions). They score the sa
 | `tool-name-invalid` | warning | 1–128 chars of `A-Z a-z 0-9 _ - .` (SEP-986, via the MCP SDK validator) |
 | `tool-no-title` | info | `title` or `annotations.title` for display |
 | `tool-missing-hints` | warning | `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint` declared |
-| `tool-no-output-schema` / `output-schema-not-object` | info / error | Structured results, and `outputSchema` of type object |
+| `tool-no-output-schema` | info | Tool declares a structured-result schema; arrays and other JSON value types are supported |
 | `tool-schema-open` | info | `additionalProperties: false`, so argument typos fail fast |
 | `tool-too-large` | warning | One tool definition under ~1,500 tokens |
 | `server-no-instructions` | warning | `initialize` returns `instructions` that tell agents the workflow |
@@ -151,11 +151,33 @@ an `output_schema`, or an `Args:` entry.
 
 ## MCP Apps readiness checks
 
+The local rules also cover static checks from the Manufact publishing guide:
+
+| Rule | Severity | Check |
+| --- | --- | --- |
+| `tool-title-present` | error | Non-empty top-level title, independent of the legacy annotation |
+| `tool-hints-invalid` | error | Read-only, destructive and open-world hints are explicit booleans |
+| `tool-name-length` | error | Claude's 64-character tool-name limit |
+| `tool-text-hidden-characters` | warning | No hidden control characters in tool names or descriptions |
+| `claude-code-metadata-length` | warning | Descriptions and server instructions fit 2,048 UTF-8 bytes each |
+| `tool-visibility-invalid` | error | Explicit visibility contains `model` and/or `app`, without duplicates |
+| `schema-structure-invalid` | error | Nested schema containers and required fields have a valid basic structure |
+| `tool-batch-contract-incomplete` | warning | View-linked arrays of objects declare a positive `maxItems` and explicit item properties, required fields and unknown-field policy |
+| `view-frame-domains-present` | warning | Nested frame origins require a justification during ChatGPT review |
+
+These checks use the discovery metadata. Schema checks cover basic structure,
+not full JSON Schema validation. A score of 100 means no unsuppressed local
+findings. It does not establish a Manufact score or directory readiness.
+Resource reads, CSP coverage of loaded HTML, OAuth, aggregate result size and
+actual client rendering still need runtime checks. Policy review requires
+the external reviewer. Review the saved Manufact report for the deployed commit
+before requesting another billed checklist run.
+
 The protocol linter checks initialize title, description, website and icon
 metadata, UI resource MIME and exact HTTPS domain, consistent view origins,
-invocation labels and bounded inline-image schema fields. Standard v2 resource
-descriptions are valid. The external checker that only reads v1 description
-metadata has a compatibility gap; fabricated widget fields are not a fix.
+invocation labels and bounded inline-image schema fields. View descriptions
+and CSP origin coverage also need inspection of the resource contents returned
+by `resources/read`; this linter currently inspects discovery metadata only.
 
 A static pass does not verify startup, visible diagram labels, downloaded files
 or platform policy approval. Run `tests/prompts/mcp_apps_plugin_acceptance_test.md`

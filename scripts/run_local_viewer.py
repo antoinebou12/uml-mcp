@@ -18,15 +18,17 @@ from fastmcp import Client
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / ".cache/local-viewer"
 MCP = "http://127.0.0.1:8766/mcp"
-SOURCES = dict(
-    re.findall(
-        r"^### (\w+)\n\n```json\n(.*?)\n```",
-        (ROOT / "tests/prompts/all_interactive_plugins_smoke_test.md").read_text(
-            encoding="utf8"
-        ),
-        re.MULTILINE | re.DOTALL,
-    )
+PROMPT = (ROOT / "tests/prompts/all_interactive_plugins_smoke_test.md").read_text(
+    encoding="utf8"
 )
+SOURCES = dict(
+    re.findall(r"^#### (\w+)\n\n```json\n(.*?)\n```", PROMPT, re.MULTILINE | re.DOTALL)
+)
+# The prompt reuses the llm_2d JSON for llm_3d instead of repeating it.
+if "llm_2d" in SOURCES and re.search(
+    r"^#### llm_3d\n\nSame JSON", PROMPT, re.MULTILINE
+):
+    SOURCES["llm_3d"] = SOURCES["llm_2d"]
 
 
 async def resource():

@@ -1,41 +1,27 @@
-"""The 15-type plugin smoke prompt stays one batched plan, and every source renders."""
+"""The interactive-plugin smoke prompt stays one batched plan covering every bundled type."""
 
 from __future__ import annotations
 
+import importlib
 import json
 import re
 import sys
+import tomllib
+import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-for _name in (
-    "d3",
-    "stack-diagram",
-    "archify",
-    "llm-visualizer",
-    "schema",
-    "deps",
-    "statechart",
-    "c4",
-    "timeline",
-    "trace",
-):
-    _src = str(ROOT / "examples" / "plugins" / f"uml-mcp-plugin-{_name}" / "src")
-    if _src not in sys.path:
-        sys.path.insert(0, _src)
+for _source in (ROOT / "examples" / "plugins").glob("*/src"):
+    if str(_source) not in sys.path:
+        sys.path.insert(0, str(_source))
 
-from uml_mcp_plugin_archify import ArchifyRenderer
-from uml_mcp_plugin_c4 import C4Renderer
 from uml_mcp_plugin_d3 import D3Renderer
-from uml_mcp_plugin_deps import DepsRenderer
-from uml_mcp_plugin_llm_visualizer import LLMVisualizerRenderer
-from uml_mcp_plugin_schema import SchemaRenderer
-from uml_mcp_plugin_stack_diagram import StackDiagramRenderer
-from uml_mcp_plugin_statechart import StatechartRenderer
-from uml_mcp_plugin_timeline import TimelineRenderer
-from uml_mcp_plugin_trace import TraceRenderer
+
+from mcp_core.plugins.loader import BUNDLED_RENDERERS
 
 PROMPT = ROOT / "tests" / "prompts" / "all_interactive_plugins_smoke_test.md"
 BATCH_A = (
@@ -58,21 +44,13 @@ BATCH_B = (
     "timeline",
 )
 
-RENDERERS = {}
-for _renderer in (
-    D3Renderer(),
-    StackDiagramRenderer(),
-    ArchifyRenderer(),
-    LLMVisualizerRenderer(),
-    SchemaRenderer(),
-    DepsRenderer(),
-    StatechartRenderer(),
-    C4Renderer(),
-    TimelineRenderer(),
-    TraceRenderer(),
-):
-    for _dtype in _renderer.diagram_types:
-        RENDERERS[_dtype] = _renderer
+PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+ENTRY_POINTS = PROJECT["project"]["entry-points"]["uml_mcp.renderers"]
+RENDERERS: dict[str, Any] = {}
+for _name in sorted(BUNDLED_RENDERERS):
+    _module, _class = ENTRY_POINTS[_name].split(":")
+    _renderer = getattr(importlib.import_module(_module), _class)()
+    RENDERERS.update(dict.fromkeys(_renderer.diagram_types, _renderer))
 
 
 def prompt_sources() -> dict[str, str]:
@@ -97,6 +75,7 @@ def test_prompt_is_one_batched_plan_and_covers_every_type():
     sources = prompt_sources()
     headings = re.findall(r"^#### (\w+)", text, flags=re.MULTILINE)
     assert headings == list(BATCH_A + BATCH_B)
+    assert set(headings) == set(RENDERERS), "every bundled type is in a batch"
     assert set(sources) == set(headings)
     assert "Eight calls, in this order." in text
     assert text.count("`generate_uml_batch` once") == 4
@@ -130,3 +109,19 @@ def test_every_prompt_source_validates_and_renders(dtype: str):
     assert svg.startswith("<svg") and "<script" not in svg
     html = renderer.render(dtype, source, "html").content.decode()
     assert html.startswith("<!doctype html>")
+
+
+def test_vercel_explicitly_enables_every_interactive_plugin():
+    config = yaml.safe_load((ROOT / "uml-mcp.vercel.yaml").read_text())
+    assert config["plugins"]["bundled"] is True
+    assert set(config["plugins"]["enabled"]) == BUNDLED_RENDERERS
+
+
+@pytest.mark.parametrize("dtype", BATCH_A + BATCH_B)
+def test_prompt_sources_are_namespaced_svg_and_mime_typed(dtype: str):
+    source = prompt_sources()[dtype]
+    renderer = RENDERERS[dtype]
+    svg = renderer.render(dtype, source, "svg")
+    assert svg.mime_type == "image/svg+xml"
+    assert ET.fromstring(svg.content).tag == "{http://www.w3.org/2000/svg}svg"
+    assert renderer.render(dtype, source, "html").mime_type.startswith("text/html")

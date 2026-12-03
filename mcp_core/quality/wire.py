@@ -1,15 +1,15 @@
 """Protocol-level lint: what clients actually see (initialize + */list).
 
-Implements the rule set of the MCP Playground grading methodology used by
-``mcpx lint`` (tool/prop/resource/prompt/server rules, score, grade A–F and
-token estimate), so ``uml-mcp lint`` gives the same verdict offline, in
-process or against any URL, without calling a third-party API.
+Uses MCP Playground-style scoring with additional static checks from the
+Manufact publishing guide. Runs in process or against a URL. The local score
+does not establish a hosted checklist score or platform readiness.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
@@ -30,7 +30,6 @@ EXTENDED_RULES = (
     "tool-no-title",
     "tool-missing-hints",
     "tool-no-output-schema",
-    "output-schema-not-object",
     "tool-schema-open",
     "tool-too-large",
     "server-no-instructions",
@@ -46,6 +45,15 @@ EXTENDED_RULES = (
     "view-domain-invalid",
     "view-mimetype-invalid",
     "view-domains-inconsistent",
+    "tool-title-present",
+    "tool-hints-invalid",
+    "tool-name-length",
+    "tool-text-hidden-characters",
+    "claude-code-metadata-length",
+    "tool-visibility-invalid",
+    "tool-batch-contract-incomplete",
+    "schema-structure-invalid",
+    "view-frame-domains-present",
 )
 MIN_DESCRIPTION, MAX_DESCRIPTION = 10, 500
 
@@ -197,6 +205,74 @@ def lint_tool(tool: dict[str, Any]) -> list[LintIssue]:
             )
         )
     annotations = tool.get("annotations") or {}
+    title = tool.get("title")
+    if not isinstance(title, str) or not title.strip():
+        issues.append(
+            _issue(
+                "error",
+                "tool-title-present",
+                target,
+                "tools need a non-empty top-level title for Claude",
+                "set title on the tool; annotations.title is a legacy fallback",
+            )
+        )
+    if len(name) > 64:
+        issues.append(
+            _issue(
+                "error",
+                "tool-name-length",
+                target,
+                "Claude tool names must be at most 64 characters",
+            )
+        )
+    for hint in ("readOnlyHint", "destructiveHint", "openWorldHint"):
+        if type(annotations.get(hint)) is not bool:
+            issues.append(
+                _issue(
+                    "error",
+                    "tool-hints-invalid",
+                    target,
+                    f"{hint} must be an explicit boolean",
+                )
+            )
+    description = tool.get("description") or ""
+    if len(description.encode("utf-8")) > 2048:
+        issues.append(
+            _issue(
+                "warning",
+                "claude-code-metadata-length",
+                target,
+                "description exceeds Claude Code's 2 KB field",
+            )
+        )
+    if any(
+        unicodedata.category(c) in {"Cc", "Cf"} and c not in "\n\r\t"
+        for c in name + description
+    ):
+        issues.append(
+            _issue(
+                "warning",
+                "tool-text-hidden-characters",
+                target,
+                "name or description contains hidden control characters",
+            )
+        )
+    ui = meta.get("ui") or {}
+    visibility = ui.get("visibility")
+    if visibility is not None and (
+        not isinstance(visibility, list)
+        or not visibility
+        or any(v not in ("model", "app") for v in visibility)
+        or len(set(visibility)) != len(visibility)
+    ):
+        issues.append(
+            _issue(
+                "error",
+                "tool-visibility-invalid",
+                target,
+                "ui.visibility must contain model and/or app without duplicates",
+            )
+        )
     if not (tool.get("title") or annotations.get("title")):
         issues.append(
             _issue(
@@ -219,6 +295,8 @@ def lint_tool(tool: dict[str, Any]) -> list[LintIssue]:
             )
         )
     output = tool.get("outputSchema")
+    if output is not None:
+        issues += _schema_structure(output, f"{target}.outputSchema")
     if output is None:
         issues.append(
             _issue(
@@ -226,15 +304,6 @@ def lint_tool(tool: dict[str, Any]) -> list[LintIssue]:
                 "tool-no-output-schema",
                 target,
                 "no outputSchema (no structured results)",
-            )
-        )
-    elif not isinstance(output, dict) or output.get("type") != "object":
-        issues.append(
-            _issue(
-                "error",
-                "output-schema-not-object",
-                target,
-                "outputSchema must be a JSON Schema of type 'object'",
             )
         )
     size = len(json.dumps(tool, separators=(",", ":"))) // 4
@@ -249,21 +318,46 @@ def lint_tool(tool: dict[str, Any]) -> list[LintIssue]:
             )
         )
     schema = tool.get("inputSchema")
+    if schema is not None:
+        issues += _schema_structure(schema, f"{target}.inputSchema")
     if not isinstance(schema, dict):
-        issues.append(
-            _issue("warning", "tool-no-schema", target, "missing inputSchema")
-        )
+        issues.append(_issue("error", "tool-no-schema", target, "missing inputSchema"))
         return issues
     if schema.get("type") != "object":
         issues.append(
             _issue(
-                "info",
+                "error",
                 "tool-schema-not-object",
                 target,
                 "inputSchema type is not 'object'",
             )
         )
     props = schema.get("properties") or {}
+    if not isinstance(props, dict):
+        return issues
+    if ui.get("resourceUri"):
+        for pname, prop in props.items():
+            if not isinstance(prop, dict) or prop.get("type") != "array":
+                continue
+            item = prop.get("items")
+            if not isinstance(item, dict) or item.get("type") != "object":
+                continue
+            if (
+                type(prop.get("maxItems")) is not int
+                or prop["maxItems"] <= 0
+                or not item.get("properties")
+                or not item.get("required")
+                or item.get("additionalProperties") is not False
+            ):
+                issues.append(
+                    _issue(
+                        "warning",
+                        "tool-batch-contract-incomplete",
+                        f"{target}.{pname}",
+                        "view-linked object arrays need maxItems and an explicit item contract",
+                        "declare item properties, required fields and additionalProperties: false; verify total result size at runtime",
+                    )
+                )
     if props and schema.get("additionalProperties") is not False:
         issues.append(
             _issue(
@@ -279,6 +373,8 @@ def lint_tool(tool: dict[str, Any]) -> list[LintIssue]:
             _issue("info", "tool-empty-schema", target, "tool accepts no arguments")
         )
     required = schema.get("required") or []
+    if not isinstance(required, list):
+        return issues
     if props and not required:
         issues.append(
             _issue(
@@ -290,7 +386,7 @@ def lint_tool(tool: dict[str, Any]) -> list[LintIssue]:
             )
         )
     for req in required:
-        if req not in props:
+        if isinstance(req, str) and req not in props:
             issues.append(
                 _issue(
                     "error",
@@ -319,6 +415,113 @@ def lint_tool(tool: dict[str, Any]) -> list[LintIssue]:
                     f"parameter '{pname}' has no type",
                 )
             )
+    return issues
+
+
+def _schema_structure(schema: Any, target: str) -> list[LintIssue]:
+    """Check nested schema structure without interpreting examples as schemas."""
+    if isinstance(schema, bool):
+        return []
+    if not isinstance(schema, dict):
+        return [
+            _issue(
+                "error",
+                "schema-structure-invalid",
+                target,
+                "schema must be an object or boolean",
+            )
+        ]
+    issues: list[LintIssue] = []
+    if "type" in schema:
+        types = schema["type"]
+        types = types if isinstance(types, list) else [types]
+        allowed = ("null", "boolean", "object", "array", "number", "string", "integer")
+        if (
+            not types
+            or any(t not in allowed for t in types)
+            or len(set(types)) != len(types)
+        ):
+            issues.append(
+                _issue(
+                    "error",
+                    "schema-structure-invalid",
+                    target,
+                    "type must name a JSON Schema type or unique non-empty list of types",
+                )
+            )
+    props = schema.get("properties")
+    required = schema.get("required")
+    if required is not None and (
+        not isinstance(required, list)
+        or any(not isinstance(v, str) for v in required)
+        or len(set(required)) != len(required)
+    ):
+        issues.append(
+            _issue(
+                "error",
+                "schema-structure-invalid",
+                target,
+                "required must be an array of unique strings",
+            )
+        )
+    elif (
+        isinstance(props, dict)
+        and required
+        and not any(key in schema for key in ("$ref", "allOf", "anyOf", "oneOf"))
+    ):
+        for name in required:
+            if name not in props:
+                issues.append(
+                    _issue(
+                        "error",
+                        "schema-structure-invalid",
+                        target,
+                        f"required field '{name}' is absent from properties",
+                    )
+                )
+    for key in ("properties", "$defs", "definitions", "patternProperties"):
+        if key not in schema:
+            continue
+        children = schema[key]
+        if not isinstance(children, dict):
+            issues.append(
+                _issue(
+                    "error",
+                    "schema-structure-invalid",
+                    target,
+                    f"{key} must be an object",
+                )
+            )
+        else:
+            for name, child in children.items():
+                issues += _schema_structure(child, f"{target}.{key}.{name}")
+    for key in (
+        "items",
+        "additionalProperties",
+        "contains",
+        "not",
+        "if",
+        "then",
+        "else",
+    ):
+        if key in schema:
+            issues += _schema_structure(schema[key], f"{target}.{key}")
+    for key in ("allOf", "anyOf", "oneOf", "prefixItems"):
+        if key not in schema:
+            continue
+        children = schema[key]
+        if not isinstance(children, list) or not children:
+            issues.append(
+                _issue(
+                    "error",
+                    "schema-structure-invalid",
+                    target,
+                    f"{key} must be a non-empty array of schemas",
+                )
+            )
+        else:
+            for index, child in enumerate(children):
+                issues += _schema_structure(child, f"{target}.{key}[{index}]")
     return issues
 
 
@@ -363,6 +566,17 @@ def lint_resource(res: dict[str, Any]) -> list[LintIssue]:
     issues = []
     if str(ident).startswith("ui://"):
         ui = (res.get("_meta") or {}).get("ui") or {}
+        legacy_csp = (res.get("_meta") or {}).get("openai/widgetCSP") or {}
+        if (ui.get("csp") or {}).get("frameDomains") or legacy_csp.get("frame_domains"):
+            issues.append(
+                _issue(
+                    "warning",
+                    "view-frame-domains-present",
+                    target,
+                    "nested iframe origins need a justification in ChatGPT app review",
+                    "remove unused frame domains; document essential third-party embeds",
+                )
+            )
         if not _https_origin(ui.get("domain")):
             issues.append(
                 _issue(
@@ -438,6 +652,15 @@ def lint_skill(skill: dict[str, Any]) -> list[LintIssue]:
 
 def lint_server(s: Surface) -> list[LintIssue]:
     issues = []
+    if len((s.instructions or "").encode("utf-8")) > 2048:
+        issues.append(
+            _issue(
+                "warning",
+                "claude-code-metadata-length",
+                "server",
+                "instructions exceed Claude Code's 2 KB field",
+            )
+        )
     if s.server_info:
         for key in ("title", "description", "websiteUrl", "icons"):
             if not s.server_info.get(key):

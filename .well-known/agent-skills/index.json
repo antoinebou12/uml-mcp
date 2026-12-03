@@ -265,7 +265,7 @@
       "type": "context",
       "description": "Writes valid rackdiag diagram source for uml-mcp (diagram_type=rackdiag). Rack and server layout diagrams (blockdiag family) Use when the user asks for rackdiag or that notation; then call validate_uml / generate_uml / generate_uml_image.",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/rackdiag/SKILL.md",
-      "sha256": "735ba537476f6ed3db0c3b2b29dad29e8dc3c9d441b35d8dfc92bfb5892148bc"
+      "sha256": "e40cac68f34e70927388488e1d8527e5f3979fde3ecd2adec03d9e6a4d39ca88"
     },
     {
       "name": "seqdiag",
@@ -482,7 +482,7 @@
       "type": "context",
       "description": "Writes valid vegalite diagram source for uml-mcp (diagram_type=vegalite). Vega-Lite visualization grammar Use when the user asks for vegalite or that notation; then call validate_uml / generate_uml / generate_uml_image.",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/vegalite/SKILL.md",
-      "sha256": "d8d1ed38b6eeec7197d70c9850aa5a447df8341dc9a57e7fe1d1d049cd7ae746"
+      "sha256": "9518f700f232b2b240e4e1123f7febcfaaa62955481170597c027ec65745002e"
     },
     {
       "name": "wavedrom",
