@@ -30,6 +30,7 @@ GUIDE_TOPICS = (
     "agent-trace",
     "c4-model",
     "timeline",
+    "diagram-design",
     "mermaid",
     "plantuml-c4",
     "batch",

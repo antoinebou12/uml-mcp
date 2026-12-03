@@ -60,6 +60,7 @@ statechart = "uml_mcp_plugin_statechart:StatechartRenderer"
 trace = "uml_mcp_plugin_trace:TraceRenderer"
 c4 = "uml_mcp_plugin_c4:C4Renderer"
 timeline = "uml_mcp_plugin_timeline:TimelineRenderer"
+diagram-design = "uml_mcp_plugin_diagram_design:DiagramDesignRenderer"
 
 [project.entry-points."uml_mcp.tools"]
 d3 = "uml_mcp_plugin_d3:register"
@@ -85,6 +86,7 @@ packages = [
     { include = "uml_mcp_plugin_trace", from = "examples/plugins/uml-mcp-plugin-trace/src" },
     { include = "uml_mcp_plugin_c4", from = "examples/plugins/uml-mcp-plugin-c4/src" },
     { include = "uml_mcp_plugin_timeline", from = "examples/plugins/uml-mcp-plugin-timeline/src" },
+    { include = "uml_mcp_plugin_diagram_design", from = "examples/plugins/uml-mcp-plugin-diagram-design/src" },
 ]
 
 [tool.pytest.ini_options]
@@ -103,6 +105,8 @@ markers = [
 target-version = "py312"
 line-length = 88
 exclude = [".venv", "build", "dist", "scripts/architecture/fetch_icons.py"] # Unmodified upstream source; see adjacent MIT notice.
+# Vendored diagram-design guides (MIT) and the skills generated from them, verbatim.
+extend-exclude = ["examples/plugins/uml-mcp-plugin-diagram-design/upstream", ".skill/skills/design_*"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -124,6 +128,7 @@ extra-paths = [
     "examples/plugins/uml-mcp-plugin-trace/src",
     "examples/plugins/uml-mcp-plugin-c4/src",
     "examples/plugins/uml-mcp-plugin-timeline/src",
+    "examples/plugins/uml-mcp-plugin-diagram-design/src",
 ]
 
 # FastMCP / Starlette typing is often stricter than runtime; relax in integration tests.

@@ -19,6 +19,9 @@ and the [acceptance prompt](https://github.com/antoinebou12/uml-mcp/blob/main/te
 for those checks. The 15-type plugin sweep is
 [all interactive plugins](../tests/prompts/all_interactive_plugins_smoke_test.md):
 paste it alone (four batch calls, two stack theme images, one invalid source).
+The 54 static `design_*` types have their own
+[Diagram Design prompt](../tests/prompts/diagram_design_smoke_test.md): one catalog call, six
+batch calls with a shared SVG, one PNG and one invalid source.
 Do not interpret a successful backend render as a readable preview or a verified
 download.
 

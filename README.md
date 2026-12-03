@@ -129,9 +129,11 @@ page in the viewer and to a static SVG and PNG everywhere else.
 | [Agent traces](docs/plugins/trace.md) | `agent_trace` | An agent run as a waterfall and a flow: LLM, tool and retrieval steps with tokens, cost, retries and the critical path |
 | [C4 model](docs/plugins/c4.md) | `c4_model` | One model, three C4 levels: click a system to open its containers, a container for its components |
 | [Timeline](docs/plugins/timeline.md) | `timeline` | Roadmaps with swimlanes, phases, milestones, releases and dependency arrows; zoom from quarters to days |
+| [Diagram Design](docs/plugins/diagram-design.md) | `design_*` (54 types) | Editorial, hand-drawn SVG in the [diagram-design](https://github.com/cathrynlavery/diagram-design) house style: architecture, flowchart, quadrant, Sankey, Gantt, Wardley and more |
 
 Each image links to the plugin guide. The [complete smoke-test prompt](tests/prompts/all_interactive_plugins_smoke_test.md)
-covers every type, both themes, browser interactions and file exports.
+covers every interactive type, both themes, browser interactions and file exports; the
+[Diagram Design prompt](tests/prompts/diagram_design_smoke_test.md) covers the 54 `design_*` types.
 
 | | | |
 | --- | --- | --- |

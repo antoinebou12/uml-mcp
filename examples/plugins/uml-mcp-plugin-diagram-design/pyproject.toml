@@ -1,0 +1,18 @@
+[project]
+name = "uml-mcp-plugin-diagram-design"
+version = "0.1.0"
+description = "UML-MCP plugin: the 54 editorial diagram types of diagram-design (architecture, flowchart, quadrant, Sankey, Gantt, Wardley...) as checked, hand-drawn SVG."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["uml-mcp>=1.4.0"]
+
+[project.entry-points."uml_mcp.renderers"]
+diagram-design = "uml_mcp_plugin_diagram_design:DiagramDesignRenderer"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/uml_mcp_plugin_diagram_design"]

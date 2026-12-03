@@ -1,0 +1,276 @@
+{
+  "upstream": "https://github.com/cathrynlavery/diagram-design",
+  "commit": "8a6398c954b61fd98e0a7cfbd4f384ec10e1b7d6",
+  "types": {
+    "architecture": {
+      "label": "Architecture",
+      "use": "Components + connections in one snapshot; nested admin vs traffic scopes",
+      "reference": "type-architecture.md"
+    },
+    "architecture-delta": {
+      "label": "Architecture delta",
+      "use": "Structural change between synchronized Before / After topologies, with a Changes ledger",
+      "reference": "type-architecture-delta.md"
+    },
+    "it-state": {
+      "label": "IT current-state",
+      "use": "Legacy IT landscape by phase or department; shows the *before* state",
+      "reference": "type-it-state.md"
+    },
+    "flowchart": {
+      "label": "Flowchart",
+      "use": "Decision logic with branches",
+      "reference": "type-flowchart.md"
+    },
+    "sequence": {
+      "label": "Sequence",
+      "use": "Time-ordered messages between actors",
+      "reference": "type-sequence.md"
+    },
+    "state": {
+      "label": "State machine",
+      "use": "States + transitions + guards",
+      "reference": "type-state.md"
+    },
+    "er": {
+      "label": "ER / data model",
+      "use": "Entities + fields + relationships",
+      "reference": "type-er.md"
+    },
+    "steps": {
+      "label": "Steps",
+      "use": "A short ordered method with numbered stages, icons, and brief explanations",
+      "reference": "type-steps.md"
+    },
+    "timeline": {
+      "label": "Timeline",
+      "use": "Events positioned in time",
+      "reference": "type-timeline.md"
+    },
+    "git-graph": {
+      "label": "Git graph",
+      "use": "Branching models, release and hotfix flows, backports, rebase vs merge",
+      "reference": "type-git-graph.md"
+    },
+    "swimlane": {
+      "label": "Swimlane",
+      "use": "Cross-functional process with handoffs",
+      "reference": "type-swimlane.md"
+    },
+    "quadrant": {
+      "label": "Quadrant",
+      "use": "Two-axis positioning / prioritization",
+      "reference": "type-quadrant.md"
+    },
+    "radar": {
+      "label": "Radar / Spider",
+      "use": "Multiple entities scored across 3–5 quantitative criteria",
+      "reference": "type-radar.md"
+    },
+    "polar": {
+      "label": "Polar chart",
+      "use": "One quantitative series across cyclic categories; angle=category, radius=magnitude",
+      "reference": "type-polar.md"
+    },
+    "loop": {
+      "label": "Loop",
+      "use": "Reinforcing cycle; the last step feeds the first and a hub accumulates state",
+      "reference": "type-loop.md"
+    },
+    "nested": {
+      "label": "Nested",
+      "use": "Hierarchy through containment / scope",
+      "reference": "type-nested.md"
+    },
+    "tree": {
+      "label": "Tree",
+      "use": "Parent → children relationships",
+      "reference": "type-tree.md"
+    },
+    "org-chart": {
+      "label": "Org chart",
+      "use": "Human/agent/team ownership, reporting, routing, escalation",
+      "reference": "type-org-chart.md"
+    },
+    "layers": {
+      "label": "Layer stack",
+      "use": "Stacked abstraction levels",
+      "reference": "type-layers.md"
+    },
+    "exploded": {
+      "label": "Exploded axonometric",
+      "use": "Parts of one object pulled apart along one axis: a teardown, an unboxing, assembly order",
+      "reference": "type-exploded.md"
+    },
+    "axonometric-plan": {
+      "label": "Axonometric plan",
+      "use": "One floor or site seen from above at an angle: rooms with furniture, buildings by phase",
+      "reference": "type-axonometric-plan.md"
+    },
+    "venn": {
+      "label": "Venn",
+      "use": "Overlap between sets",
+      "reference": "type-venn.md"
+    },
+    "pyramid": {
+      "label": "Pyramid / funnel",
+      "use": "Ranked hierarchy or conversion drop-off",
+      "reference": "type-pyramid.md"
+    },
+    "bar": {
+      "label": "Bar chart",
+      "use": "Quantitative comparison across categories",
+      "reference": "type-bar.md"
+    },
+    "waterfall": {
+      "label": "Waterfall",
+      "use": "A start total bridged to an end total by signed contributions (budget bridge, headcount deltas)",
+      "reference": "type-waterfall.md"
+    },
+    "treemap": {
+      "label": "Treemap",
+      "use": "Part-of-whole where the relative sizes are the story",
+      "reference": "type-treemap.md"
+    },
+    "heatmap": {
+      "label": "Heatmap",
+      "use": "Cross-tabulated data; fill encodes value per cell",
+      "reference": "type-heatmap.md"
+    },
+    "line": {
+      "label": "Line chart",
+      "use": "Continuous trends over time, change between exactly two states (slopegraph), one distribution per series (ridgeline), or rank movement across several snapshots (bump)",
+      "reference": "type-line.md"
+    },
+    "gantt": {
+      "label": "Gantt",
+      "use": "Tasks and phases on a timeline",
+      "reference": "type-gantt.md"
+    },
+    "scatter": {
+      "label": "Scatter plot",
+      "use": "Correlation or distribution of two variables; bubble (three variables), beeswarm (one variable, dot per item), and box plot (five-number summary per group) variants",
+      "reference": "type-scatter.md"
+    },
+    "high-level": {
+      "label": "High-Level",
+      "use": "End-to-end data stack on a container cluster",
+      "reference": "type-high-level.md"
+    },
+    "process": {
+      "label": "Process",
+      "use": "Multi-actor sequential process with data handoffs",
+      "reference": "type-process.md"
+    },
+    "medallion": {
+      "label": "Medallion",
+      "use": "Multi-tier data storage with quality levels and access policies",
+      "reference": "type-medallion.md"
+    },
+    "data-flow": {
+      "label": "Data flow",
+      "use": "Role-scoped data flow: who does what at each pipeline step",
+      "reference": "type-data-flow.md"
+    },
+    "dp-integration": {
+      "label": "DP integration",
+      "use": "Integration topology of a data platform — sources → core → consumers",
+      "reference": "type-dp-integration.md"
+    },
+    "dp-security-matrix": {
+      "label": "DP security matrix",
+      "use": "Per-role / per-component access permissions matrix",
+      "reference": "type-dp-security-matrix.md"
+    },
+    "sankey": {
+      "label": "Sankey",
+      "use": "A quantity splitting and merging across stages, band width = amount",
+      "reference": "type-sankey.md"
+    },
+    "fishbone": {
+      "label": "Fishbone",
+      "use": "Causes of one observed effect, grouped by category (root-cause analysis)",
+      "reference": "type-fishbone.md"
+    },
+    "wardley": {
+      "label": "Wardley map",
+      "use": "Value chain against evolution — what to build, buy, and what is moving",
+      "reference": "type-wardley.md"
+    },
+    "kanban": {
+      "label": "Kanban",
+      "use": "Work-in-progress by state, with WIP limits and blocked items",
+      "reference": "type-kanban.md"
+    },
+    "journey": {
+      "label": "User journey",
+      "use": "What a person does across stages of an experience, and how it feels",
+      "reference": "type-journey.md"
+    },
+    "service-blueprint": {
+      "label": "Service blueprint",
+      "use": "What the customer does vs what the service hides, across stages, with a line of visibility",
+      "reference": "type-service-blueprint.md"
+    },
+    "deployment": {
+      "label": "Deployment",
+      "use": "Where software runs — zones, hosts, artifacts, replicas, ports",
+      "reference": "type-deployment.md"
+    },
+    "dependency": {
+      "label": "Dependency graph",
+      "use": "What depends on what, with fan-in and cycles a tree cannot express; arc diagram (nodes on a line, height is skip-span) variant",
+      "reference": "type-dependency.md"
+    },
+    "uml-class": {
+      "label": "UML class",
+      "use": "Classes with operations, inheritance, composition (other UML routes elsewhere)",
+      "reference": "type-uml-class.md"
+    },
+    "story-map": {
+      "label": "Story map",
+      "use": "Narrative backbone sliced into releases, with the cut line",
+      "reference": "type-story-map.md"
+    },
+    "db-schema": {
+      "label": "Database schema",
+      "use": "Physical tables: SQL types, constraints, indexes, column-level FKs",
+      "reference": "type-db-schema.md"
+    },
+    "sbgn": {
+      "label": "SBGN",
+      "use": "A biological process as a bipartite species/process graph",
+      "reference": "type-sbgn.md"
+    },
+    "requirement-traceability": {
+      "label": "Requirement traceability",
+      "use": "Source requirements, design elements, and tests linked by stable IDs, with gaps explicit",
+      "reference": "type-requirement-traceability.md"
+    },
+    "event-modeling": {
+      "label": "Event modeling",
+      "use": "Commands, resulting events, and read models across ordered stages",
+      "reference": "type-event-modeling.md"
+    },
+    "unit-grid": {
+      "label": "Unit Grid",
+      "use": "One bounded whole counted in equal discrete units out of 100",
+      "reference": "type-unit-grid.md"
+    },
+    "schedule-network": {
+      "label": "Schedule network",
+      "use": "Task precedence, critical paths and total float from durations",
+      "reference": "type-schedule-network.md"
+    },
+    "packet-structure": {
+      "label": "Packet structure",
+      "use": "Fixed-width packet fields positioned and sized by bit offsets and lengths",
+      "reference": "type-packet-structure.md"
+    },
+    "procedure-chart": {
+      "label": "Procedure chart",
+      "use": "People and paperwork through an administrative procedure: handoffs, delays, inspections, filing (AFMAN 38-102 symbols)",
+      "reference": "type-procedure-chart.md"
+    }
+  }
+}

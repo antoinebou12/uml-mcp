@@ -39,6 +39,7 @@ FAKE = {
         ep("trace", "uml-mcp"),
         ep("c4", "uml-mcp"),
         ep("timeline", "uml-mcp"),
+        ep("diagram-design", "uml-mcp"),
         ep("architecture", "uml-mcp"),  # in uml-mcp, but not a bundled default
         ep("archify", "evil-package"),  # same name, other distribution
         ep("hello", "uml-mcp-plugin-hello"),
@@ -78,6 +79,7 @@ def test_bundled_renderers_are_on_without_any_config(discover):
         "trace",
         "c4",
         "timeline",
+        "diagram-design",
     ):
         assert got[("renderers", name, "uml-mcp")] is True
     assert got[("tools", "d3", "uml-mcp")] is False  # tools add tokens: opt-in

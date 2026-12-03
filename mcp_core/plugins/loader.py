@@ -46,6 +46,7 @@ BUNDLED_RENDERERS = frozenset(
         "trace",
         "c4",
         "timeline",
+        "diagram-design",
     }
 )
 BUNDLED_DISTRIBUTION = "uml-mcp"
