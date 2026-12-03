@@ -111,11 +111,11 @@ uml-mcp plugins enable hello        # the tool plugin
 uml-mcp plugins enable ascii        # the renderer plugin
 ```
 
-Restart the server after changing plugin configuration. Ten renderers ship with
+Restart the server after changing plugin configuration. Eleven renderers ship with
 UML-MCP and load by default through `plugins.bundled: true`:
 
 `d3`, `stack-diagram`, `archify`, `llm-visualizer`, `schema`, `deps`, `statechart`,
-`trace`, `c4` and `timeline`.
+`trace`, `c4`, `timeline` and `diagram-design`.
 
 Extra plugin tools, such as `d3_catalog`, require an entry in `plugins.enabled`.
 Other installed plugins also require that allow-list. Setting `bundled: false`
@@ -159,6 +159,7 @@ renderer is experimental and off by default.
 | `uml-mcp-plugin-trace` | `trace` | The `agent_trace` type: an agent run as a waterfall of LLM, tool, retrieval and sub-agent steps with tokens, cost, errors and retries, plus a flow view and the critical path (HTML or SVG). See the [agent trace plugin](trace.md) |
 | `uml-mcp-plugin-c4` | `c4` | `c4_model`: one JSON model of people, systems, containers and components, drawn in C4 notation (SVG) or as a page that drills from context to containers to components (HTML). See the [C4 model plugin](c4.md) |
 | `uml-mcp-plugin-timeline` | `timeline` | The `timeline` type: swimlanes, task bars with progress and status, phases, milestones, releases and dependencies, on a page that zooms from quarters to days. See the [timeline plugin](timeline.md) |
+| `uml-mcp-plugin-diagram-design` | `diagram-design` | 54 `design_*` types from [diagram-design](https://github.com/cathrynlavery/diagram-design) (MIT): architecture, flowchart, quadrant, Sankey, Gantt, Wardley and more, drawn by the agent as checked SVG in an editorial house style (static HTML or SVG). See the [Diagram Design plugin](diagram-design.md) |
 | built in (`mcp_core.plugins.architecture`) | `architecture` | Experimental, off by default: tiles at explicit positions, exported as HTML or React TSX. See [architecture diagrams](architecture.md) |
 
 ## Shared options
@@ -189,6 +190,7 @@ renderer is experimental and off by default.
 | *"Model checkout as a statechart with payment, cancellation and an Undo-able simulation."* | `state_machine` |
 | *"Draw a C4 model with systems, containers and components that I can drill into."* | `c4_model` |
 | *"Show our release roadmap with swimlanes, milestones and dependencies."* | `timeline` |
+| *"Make an editorial impact versus effort quadrant of our Q2 projects."* | `design_quadrant` |
 
 Each type also has an agent skill with a validated example, at
 `.skill/skills/<diagram_type>/SKILL.md`, and each plugin family a focused guide read over MCP from

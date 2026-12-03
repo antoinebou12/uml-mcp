@@ -19,6 +19,10 @@ _registered_resources: dict[str, dict[str, Any]] = {}
 
 F = TypeVar("F", bound=Callable[..., Any])
 
+#: ``uml://examples`` inlines examples up to this size and points to the per-type
+#: resource for larger ones.
+MAX_INLINE_EXAMPLE_BYTES = 8_000
+
 
 def mcp_resource(
     uri: str, description: str | None = None, category: str = "default"
@@ -95,9 +99,12 @@ def get_diagram_examples() -> str:
 
     examples = {}
     for name in MCP_SETTINGS.diagram_types:
-        examples[name] = plugin_sample(name, "example") or (
-            DiagramExamples.get_example(name)
-        )
+        example = plugin_sample(name, "example") or DiagramExamples.get_example(name)
+        if len(example.encode("utf-8")) > MAX_INLINE_EXAMPLE_BYTES:
+            # Hand-drawn SVG examples run to tens of KB; inlining all of them would make
+            # this one resource half a megabyte. The full text stays one read away.
+            example = f"(large example: read uml://examples/{name})"
+        examples[name] = example
     return json.dumps(examples, indent=2)
 
 

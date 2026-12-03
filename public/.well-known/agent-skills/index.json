@@ -149,6 +149,384 @@
       "sha256": "b244b9610f65896f22eecb8b8b4a636345fd54671cef4e6dd4dbe5cd9b47adb5"
     },
     {
+      "name": "design_architecture",
+      "type": "context",
+      "description": "Draws a Architecture as editorial SVG for uml-mcp (diagram_type=design_architecture, bundled plugin diagram-design). Use when the user asks for components + connections in one snapshot; nested admin vs traffic scopes; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_architecture/SKILL.md",
+      "sha256": "fce84aa68cdcc2b51cb13ba9fc48f206baf4554cebf51574f52816089261e035"
+    },
+    {
+      "name": "design_architecture_delta",
+      "type": "context",
+      "description": "Draws a Architecture delta as editorial SVG for uml-mcp (diagram_type=design_architecture_delta, bundled plugin diagram-design). Use when the user asks for structural change between synchronized Before / After topologies, with a Changes ledger; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_architecture_delta/SKILL.md",
+      "sha256": "6710b1e82de27adc0e2f60f384e3d2fb8320ddec81bf335b2df1541c432f9f49"
+    },
+    {
+      "name": "design_axonometric_plan",
+      "type": "context",
+      "description": "Draws a Axonometric plan as editorial SVG for uml-mcp (diagram_type=design_axonometric_plan, bundled plugin diagram-design). Use when the user asks for one floor or site seen from above at an angle: rooms with furniture, buildings by phase; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_axonometric_plan/SKILL.md",
+      "sha256": "3750e4d1c52652a2656de32ce903e5f58eb0db3eb155f6178343adfaeebf5b23"
+    },
+    {
+      "name": "design_bar",
+      "type": "context",
+      "description": "Draws a Bar chart as editorial SVG for uml-mcp (diagram_type=design_bar, bundled plugin diagram-design). Use when the user asks for quantitative comparison across categories; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_bar/SKILL.md",
+      "sha256": "9412f0c295ba8a3985ba8141a81470740a0db3b04898f377fef2dc4a4fd87083"
+    },
+    {
+      "name": "design_data_flow",
+      "type": "context",
+      "description": "Draws a Data flow as editorial SVG for uml-mcp (diagram_type=design_data_flow, bundled plugin diagram-design). Use when the user asks for role-scoped data flow: who does what at each pipeline step; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_data_flow/SKILL.md",
+      "sha256": "77164c2ccef65bdbd12d26f9a3436ef9eb428f664e11a7986b05ffc272960942"
+    },
+    {
+      "name": "design_db_schema",
+      "type": "context",
+      "description": "Draws a Database schema as editorial SVG for uml-mcp (diagram_type=design_db_schema, bundled plugin diagram-design). Use when the user asks for physical tables: SQL types, constraints, indexes, column-level FKs; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_db_schema/SKILL.md",
+      "sha256": "cc08fd18b7066afde050b98a56606f7f62833e19a9a58b902f5c11f969b12aa2"
+    },
+    {
+      "name": "design_dependency",
+      "type": "context",
+      "description": "Draws a Dependency graph as editorial SVG for uml-mcp (diagram_type=design_dependency, bundled plugin diagram-design). Use when the user asks for what depends on what, with fan-in and cycles a tree cannot express; arc diagram (nodes on a line, height is skip-span) variant; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_dependency/SKILL.md",
+      "sha256": "db339f275c69a4942e6d3a36684112419beb760875ce69b74def22d2ec4e9fdc"
+    },
+    {
+      "name": "design_deployment",
+      "type": "context",
+      "description": "Draws a Deployment as editorial SVG for uml-mcp (diagram_type=design_deployment, bundled plugin diagram-design). Use when the user asks for where software runs \u2014 zones, hosts, artifacts, replicas, ports; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_deployment/SKILL.md",
+      "sha256": "4e950d11895faa96361e20f3aec8892bd69c532159ce50d5264694519955d8c0"
+    },
+    {
+      "name": "design_dp_integration",
+      "type": "context",
+      "description": "Draws a DP integration as editorial SVG for uml-mcp (diagram_type=design_dp_integration, bundled plugin diagram-design). Use when the user asks for integration topology of a data platform \u2014 sources \u2192 core \u2192 consumers; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_dp_integration/SKILL.md",
+      "sha256": "6f27bdcc92cb29fa297894ff8e20a8f148870438b2193731c7de8186b5856984"
+    },
+    {
+      "name": "design_dp_security_matrix",
+      "type": "context",
+      "description": "Draws a DP security matrix as editorial SVG for uml-mcp (diagram_type=design_dp_security_matrix, bundled plugin diagram-design). Use when the user asks for per-role / per-component access permissions matrix; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_dp_security_matrix/SKILL.md",
+      "sha256": "2b3d624ae4acccb8e1fffbc460ab97ea986215d35d871f3a95882c9c3abc4a4d"
+    },
+    {
+      "name": "design_er",
+      "type": "context",
+      "description": "Draws a ER / data model as editorial SVG for uml-mcp (diagram_type=design_er, bundled plugin diagram-design). Use when the user asks for entities + fields + relationships; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_er/SKILL.md",
+      "sha256": "f1c6e62dc55fe72a29d9ef35749a0d2ea0b5c1cdcc9cff8438886662a4862bb5"
+    },
+    {
+      "name": "design_event_modeling",
+      "type": "context",
+      "description": "Draws a Event modeling as editorial SVG for uml-mcp (diagram_type=design_event_modeling, bundled plugin diagram-design). Use when the user asks for commands, resulting events, and read models across ordered stages; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_event_modeling/SKILL.md",
+      "sha256": "91f87916809bd12a62c281bd1d3ec3190cef9f1647cf951a6f4ec0736c0f2719"
+    },
+    {
+      "name": "design_exploded",
+      "type": "context",
+      "description": "Draws a Exploded axonometric as editorial SVG for uml-mcp (diagram_type=design_exploded, bundled plugin diagram-design). Use when the user asks for parts of one object pulled apart along one axis: a teardown, an unboxing, assembly order; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_exploded/SKILL.md",
+      "sha256": "6cf6e0eec52b7cc530bfa8b696e703e2014af3e2bc061942e02502654a9f8234"
+    },
+    {
+      "name": "design_fishbone",
+      "type": "context",
+      "description": "Draws a Fishbone as editorial SVG for uml-mcp (diagram_type=design_fishbone, bundled plugin diagram-design). Use when the user asks for causes of one observed effect, grouped by category (root-cause analysis); follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_fishbone/SKILL.md",
+      "sha256": "6900840068fd40b99e9c3e034db251b0dcc9e6db5feec012904e5f81086082f1"
+    },
+    {
+      "name": "design_flowchart",
+      "type": "context",
+      "description": "Draws a Flowchart as editorial SVG for uml-mcp (diagram_type=design_flowchart, bundled plugin diagram-design). Use when the user asks for decision logic with branches; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_flowchart/SKILL.md",
+      "sha256": "1df93f3ff40c5f0fca924c1ba5a304cb425fa6dea891d93e4adf25976662edae"
+    },
+    {
+      "name": "design_gantt",
+      "type": "context",
+      "description": "Draws a Gantt as editorial SVG for uml-mcp (diagram_type=design_gantt, bundled plugin diagram-design). Use when the user asks for tasks and phases on a timeline; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_gantt/SKILL.md",
+      "sha256": "a2c92635597a815b5f29bfed94dfd297a3298f435eda7735e7653aeb4de514a2"
+    },
+    {
+      "name": "design_git_graph",
+      "type": "context",
+      "description": "Draws a Git graph as editorial SVG for uml-mcp (diagram_type=design_git_graph, bundled plugin diagram-design). Use when the user asks for branching models, release and hotfix flows, backports, rebase vs merge; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_git_graph/SKILL.md",
+      "sha256": "9373af4123940292e6dcd3164f1e5ca2134e1f206a075493ebf63c171662ebeb"
+    },
+    {
+      "name": "design_heatmap",
+      "type": "context",
+      "description": "Draws a Heatmap as editorial SVG for uml-mcp (diagram_type=design_heatmap, bundled plugin diagram-design). Use when the user asks for cross-tabulated data; fill encodes value per cell; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_heatmap/SKILL.md",
+      "sha256": "cbd5c7eee3aa54aec65556f9f49c2228770cf123de5c6b8263a36d357aab6d74"
+    },
+    {
+      "name": "design_high_level",
+      "type": "context",
+      "description": "Draws a High-Level as editorial SVG for uml-mcp (diagram_type=design_high_level, bundled plugin diagram-design). Use when the user asks for end-to-end data stack on a container cluster; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_high_level/SKILL.md",
+      "sha256": "6d7ee50ae7a36ec8ff222d28dfaa0052c979e53e408a10c161b1a32c4e60c578"
+    },
+    {
+      "name": "design_it_state",
+      "type": "context",
+      "description": "Draws a IT current-state as editorial SVG for uml-mcp (diagram_type=design_it_state, bundled plugin diagram-design). Use when the user asks for legacy IT landscape by phase or department; shows the *before* state; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_it_state/SKILL.md",
+      "sha256": "1eed9e788249fc7b139e5e8723a162c69dc9368d5b2b8e46d18be4b30eb38ffd"
+    },
+    {
+      "name": "design_journey",
+      "type": "context",
+      "description": "Draws a User journey as editorial SVG for uml-mcp (diagram_type=design_journey, bundled plugin diagram-design). Use when the user asks for what a person does across stages of an experience, and how it feels; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_journey/SKILL.md",
+      "sha256": "39dc311bcf9ea1debeaebb52cf3b46a716af69570f97c73c314a0c8578d230ae"
+    },
+    {
+      "name": "design_kanban",
+      "type": "context",
+      "description": "Draws a Kanban as editorial SVG for uml-mcp (diagram_type=design_kanban, bundled plugin diagram-design). Use when the user asks for work-in-progress by state, with WIP limits and blocked items; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_kanban/SKILL.md",
+      "sha256": "c0e0fc3c7ff31dce663135967e155076c16d8f262f6edc53c2b0ea739ba593df"
+    },
+    {
+      "name": "design_layers",
+      "type": "context",
+      "description": "Draws a Layer stack as editorial SVG for uml-mcp (diagram_type=design_layers, bundled plugin diagram-design). Use when the user asks for stacked abstraction levels; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_layers/SKILL.md",
+      "sha256": "362d06219e638f82cb4abd6bf5fa0faf53307ce2a271ff7eca68187a013951d8"
+    },
+    {
+      "name": "design_line",
+      "type": "context",
+      "description": "Draws a Line chart as editorial SVG for uml-mcp (diagram_type=design_line, bundled plugin diagram-design). Use when the user asks for continuous trends over time, change between exactly two states (slopegraph), one distribution per series (ridgeline), or rank movement across several snapshots (bump); follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_line/SKILL.md",
+      "sha256": "2ff540c531705a46842fc9181f5228551a140539c454ecee965f8adca7baf870"
+    },
+    {
+      "name": "design_loop",
+      "type": "context",
+      "description": "Draws a Loop as editorial SVG for uml-mcp (diagram_type=design_loop, bundled plugin diagram-design). Use when the user asks for reinforcing cycle; the last step feeds the first and a hub accumulates state; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_loop/SKILL.md",
+      "sha256": "31a0e3fb011c29f376a34d8e7886fd001bfd8bfc5a7ea3d029166a58415c78c6"
+    },
+    {
+      "name": "design_medallion",
+      "type": "context",
+      "description": "Draws a Medallion as editorial SVG for uml-mcp (diagram_type=design_medallion, bundled plugin diagram-design). Use when the user asks for multi-tier data storage with quality levels and access policies; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_medallion/SKILL.md",
+      "sha256": "e64d59cfc5458f65b9795793d1d93dc77eabafacad7df64ca0029aa6240ac9ba"
+    },
+    {
+      "name": "design_nested",
+      "type": "context",
+      "description": "Draws a Nested as editorial SVG for uml-mcp (diagram_type=design_nested, bundled plugin diagram-design). Use when the user asks for hierarchy through containment / scope; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_nested/SKILL.md",
+      "sha256": "c9bd0276c28a33bb165a2f3bd20109dde180c88f6915be99b795c5aa04acab9f"
+    },
+    {
+      "name": "design_org_chart",
+      "type": "context",
+      "description": "Draws a Org chart as editorial SVG for uml-mcp (diagram_type=design_org_chart, bundled plugin diagram-design). Use when the user asks for human/agent/team ownership, reporting, routing, escalation; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_org_chart/SKILL.md",
+      "sha256": "c81df9b50e8d8920ae624afd0476fb5135fb3f283dd15bcb20452a96b21f2924"
+    },
+    {
+      "name": "design_packet_structure",
+      "type": "context",
+      "description": "Draws a Packet structure as editorial SVG for uml-mcp (diagram_type=design_packet_structure, bundled plugin diagram-design). Use when the user asks for fixed-width packet fields positioned and sized by bit offsets and lengths; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_packet_structure/SKILL.md",
+      "sha256": "9b6d431d4ff08982569ffac8ade3c938f5a736a6177af6e69df303a4d16b8487"
+    },
+    {
+      "name": "design_polar",
+      "type": "context",
+      "description": "Draws a Polar chart as editorial SVG for uml-mcp (diagram_type=design_polar, bundled plugin diagram-design). Use when the user asks for one quantitative series across cyclic categories; angle=category, radius=magnitude; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_polar/SKILL.md",
+      "sha256": "8c5ef075a455ad44a67e716aa0c6401a1fae2ce6147518f332d12504f4cf5707"
+    },
+    {
+      "name": "design_procedure_chart",
+      "type": "context",
+      "description": "Draws a Procedure chart as editorial SVG for uml-mcp (diagram_type=design_procedure_chart, bundled plugin diagram-design). Use when the user asks for people and paperwork through an administrative procedure: handoffs, delays, inspections, filing (AFMAN 38-102 symbols); follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_procedure_chart/SKILL.md",
+      "sha256": "54a4a68af54e34a66c0bfb429945f5a0f3b7653ad4949d956e8fad531329e5c1"
+    },
+    {
+      "name": "design_process",
+      "type": "context",
+      "description": "Draws a Process as editorial SVG for uml-mcp (diagram_type=design_process, bundled plugin diagram-design). Use when the user asks for multi-actor sequential process with data handoffs; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_process/SKILL.md",
+      "sha256": "fde31a9549abf6b586ef687dccff05c2edb6382a1a66a01b5f6b4c6878c0e680"
+    },
+    {
+      "name": "design_pyramid",
+      "type": "context",
+      "description": "Draws a Pyramid / funnel as editorial SVG for uml-mcp (diagram_type=design_pyramid, bundled plugin diagram-design). Use when the user asks for ranked hierarchy or conversion drop-off; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_pyramid/SKILL.md",
+      "sha256": "6cd67d64aacd5d0b2be88f24b0f1aa3deeee92321270906dbbce52eeaf0451c4"
+    },
+    {
+      "name": "design_quadrant",
+      "type": "context",
+      "description": "Draws a Quadrant as editorial SVG for uml-mcp (diagram_type=design_quadrant, bundled plugin diagram-design). Use when the user asks for two-axis positioning / prioritization; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_quadrant/SKILL.md",
+      "sha256": "ca2f11fcaa2538986c4225324c6217eb39d368fcc09747a70646b40f7ee3b3c4"
+    },
+    {
+      "name": "design_radar",
+      "type": "context",
+      "description": "Draws a Radar / Spider as editorial SVG for uml-mcp (diagram_type=design_radar, bundled plugin diagram-design). Use when the user asks for multiple entities scored across 3\u20135 quantitative criteria; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_radar/SKILL.md",
+      "sha256": "fdaf0523f76bdaf219ea2f45f4258457affd9ca26de7cfae5b78eb564a53785c"
+    },
+    {
+      "name": "design_requirement_traceability",
+      "type": "context",
+      "description": "Draws a Requirement traceability as editorial SVG for uml-mcp (diagram_type=design_requirement_traceability, bundled plugin diagram-design). Use when the user asks for source requirements, design elements, and tests linked by stable IDs, with gaps explicit; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_requirement_traceability/SKILL.md",
+      "sha256": "e012a9ca2d07ce264065fea931f301bfbad749b71f57b627063a2a8d7407cf9e"
+    },
+    {
+      "name": "design_sankey",
+      "type": "context",
+      "description": "Draws a Sankey as editorial SVG for uml-mcp (diagram_type=design_sankey, bundled plugin diagram-design). Use when the user asks for a quantity splitting and merging across stages, band width = amount; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_sankey/SKILL.md",
+      "sha256": "55642300b4bc5523bfcc7a46bd9f835eb18a9f81a2ffe99105f6c5eafb1fd3c3"
+    },
+    {
+      "name": "design_sbgn",
+      "type": "context",
+      "description": "Draws a SBGN as editorial SVG for uml-mcp (diagram_type=design_sbgn, bundled plugin diagram-design). Use when the user asks for a biological process as a bipartite species/process graph; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_sbgn/SKILL.md",
+      "sha256": "092d8715669b7f7545760eea7318cc8679e82d7d892f025adb5f98cd9f0dcd46"
+    },
+    {
+      "name": "design_scatter",
+      "type": "context",
+      "description": "Draws a Scatter plot as editorial SVG for uml-mcp (diagram_type=design_scatter, bundled plugin diagram-design). Use when the user asks for correlation or distribution of two variables; bubble (three variables), beeswarm (one variable, dot per item), and box plot (five-number summary per group) variants; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_scatter/SKILL.md",
+      "sha256": "e458fe7b0a607c8e365249b813253b67c8626dddcd87b7b038825fe92d8a9de3"
+    },
+    {
+      "name": "design_schedule_network",
+      "type": "context",
+      "description": "Draws a Schedule network as editorial SVG for uml-mcp (diagram_type=design_schedule_network, bundled plugin diagram-design). Use when the user asks for task precedence, critical paths and total float from durations; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_schedule_network/SKILL.md",
+      "sha256": "073a21fcddf7dcd9fd85e15a47525e220a8ed3ffeaa0b94c3abc2977c4710a99"
+    },
+    {
+      "name": "design_sequence",
+      "type": "context",
+      "description": "Draws a Sequence as editorial SVG for uml-mcp (diagram_type=design_sequence, bundled plugin diagram-design). Use when the user asks for time-ordered messages between actors; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_sequence/SKILL.md",
+      "sha256": "865c9cafa482a4f26a5b5ddf158b74fdca8bad034d685f392794bbae315eb2dd"
+    },
+    {
+      "name": "design_service_blueprint",
+      "type": "context",
+      "description": "Draws a Service blueprint as editorial SVG for uml-mcp (diagram_type=design_service_blueprint, bundled plugin diagram-design). Use when the user asks for what the customer does vs what the service hides, across stages, with a line of visibility; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_service_blueprint/SKILL.md",
+      "sha256": "ae7c56cdc35a95f13de8e83970f9e78dc8823a87c80d4fda388af5f442b9a59d"
+    },
+    {
+      "name": "design_state",
+      "type": "context",
+      "description": "Draws a State machine as editorial SVG for uml-mcp (diagram_type=design_state, bundled plugin diagram-design). Use when the user asks for states + transitions + guards; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_state/SKILL.md",
+      "sha256": "6fce90fec9626201c22fa5c64628f1e61460a3d1af2bc03fe8d4790a41691058"
+    },
+    {
+      "name": "design_steps",
+      "type": "context",
+      "description": "Draws a Steps as editorial SVG for uml-mcp (diagram_type=design_steps, bundled plugin diagram-design). Use when the user asks for a short ordered method with numbered stages, icons, and brief explanations; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_steps/SKILL.md",
+      "sha256": "72c14818c129c4c65d34c391595eac294c0f1405be6abb5ac6a2e55103dfacdd"
+    },
+    {
+      "name": "design_story_map",
+      "type": "context",
+      "description": "Draws a Story map as editorial SVG for uml-mcp (diagram_type=design_story_map, bundled plugin diagram-design). Use when the user asks for narrative backbone sliced into releases, with the cut line; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_story_map/SKILL.md",
+      "sha256": "82647c2ce4d59c958669ebfeccc4fd1ecd61df5b352da37c7e07f66a51fc87f1"
+    },
+    {
+      "name": "design_swimlane",
+      "type": "context",
+      "description": "Draws a Swimlane as editorial SVG for uml-mcp (diagram_type=design_swimlane, bundled plugin diagram-design). Use when the user asks for cross-functional process with handoffs; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_swimlane/SKILL.md",
+      "sha256": "79fec66661059d81f3df3a6ddc4af0a2ea091d55b088a6ee4fab4d57fdde067b"
+    },
+    {
+      "name": "design_timeline",
+      "type": "context",
+      "description": "Draws a Timeline as editorial SVG for uml-mcp (diagram_type=design_timeline, bundled plugin diagram-design). Use when the user asks for events positioned in time; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_timeline/SKILL.md",
+      "sha256": "a7b4bb8cb2d059a8902ca866b206b5f1ee534ce6235e748fa6686fcf2d66b624"
+    },
+    {
+      "name": "design_tree",
+      "type": "context",
+      "description": "Draws a Tree as editorial SVG for uml-mcp (diagram_type=design_tree, bundled plugin diagram-design). Use when the user asks for parent \u2192 children relationships; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_tree/SKILL.md",
+      "sha256": "f6fe7adc538eb9d34f9ff0a07b3fb9dcdef94688746b4054dadb2630341a8273"
+    },
+    {
+      "name": "design_treemap",
+      "type": "context",
+      "description": "Draws a Treemap as editorial SVG for uml-mcp (diagram_type=design_treemap, bundled plugin diagram-design). Use when the user asks for part-of-whole where the relative sizes are the story; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_treemap/SKILL.md",
+      "sha256": "db01a6f9790f948fe38293b12be15c5cdec2a114b7754a12dd34affb5ec7e080"
+    },
+    {
+      "name": "design_uml_class",
+      "type": "context",
+      "description": "Draws a UML class as editorial SVG for uml-mcp (diagram_type=design_uml_class, bundled plugin diagram-design). Use when the user asks for classes with operations, inheritance, composition (other UML routes elsewhere); follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_uml_class/SKILL.md",
+      "sha256": "481949ff43424d0672d15394b8d252be0ad75a6ef231bb66b2e86b115e262fb1"
+    },
+    {
+      "name": "design_unit_grid",
+      "type": "context",
+      "description": "Draws a Unit Grid as editorial SVG for uml-mcp (diagram_type=design_unit_grid, bundled plugin diagram-design). Use when the user asks for one bounded whole counted in equal discrete units out of 100; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_unit_grid/SKILL.md",
+      "sha256": "6fd4295e1d07c010080617e3c00e19509062b408cc05bb90deee5562f35fcab8"
+    },
+    {
+      "name": "design_venn",
+      "type": "context",
+      "description": "Draws a Venn as editorial SVG for uml-mcp (diagram_type=design_venn, bundled plugin diagram-design). Use when the user asks for overlap between sets; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_venn/SKILL.md",
+      "sha256": "860aa0e683f3e7db59240c80e374be9d7330e452d867209d8369001bb48722aa"
+    },
+    {
+      "name": "design_wardley",
+      "type": "context",
+      "description": "Draws a Wardley map as editorial SVG for uml-mcp (diagram_type=design_wardley, bundled plugin diagram-design). Use when the user asks for value chain against evolution \u2014 what to build, buy, and what is moving; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_wardley/SKILL.md",
+      "sha256": "0c58455d5c0202ec108174e52adf9cc28bdd69d9047ca2a2d7b726117ccd1357"
+    },
+    {
+      "name": "design_waterfall",
+      "type": "context",
+      "description": "Draws a Waterfall as editorial SVG for uml-mcp (diagram_type=design_waterfall, bundled plugin diagram-design). Use when the user asks for a start total bridged to an end total by signed contributions (budget bridge, headcount deltas); follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html.",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/design_waterfall/SKILL.md",
+      "sha256": "bf1f1379f74a7bfd555393e1acf0a69af01d55b158f035a154a7a039e211801b"
+    },
+    {
       "name": "ditaa",
       "type": "context",
       "description": "Writes valid ditaa diagram source for uml-mcp (diagram_type=ditaa). Diagrams Through ASCII Art Use when the user asks for ditaa or that notation; then call validate_uml / generate_uml / generate_uml_image.",
@@ -401,11 +779,18 @@
       "sha256": "c350d0eff6bb9e68c9e842b1f58a945be41bafefee5bb028966fd38d752438c5"
     },
     {
+      "name": "uml-mcp-diagram-design",
+      "type": "context",
+      "description": "Draw editorial diagrams in the diagram-design house style, 54 types (architecture, flowchart, sequence, quadrant, Sankey, Gantt, Wardley...) as hand-drawn SVG (design_*).",
+      "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/uml-mcp-diagram-design/SKILL.md",
+      "sha256": "9e40aaa1aecd2d099cdaf43308bf2b772188a99a893fe3dfb89f95c0c2431164"
+    },
+    {
       "name": "uml-mcp-diagrams",
       "type": "context",
       "description": "Render and verify UML, C4, Mermaid, D2 and D3 diagrams.",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/uml-mcp-diagrams/SKILL.md",
-      "sha256": "0876f0f0fd1b3ceff6227bd4f4cc3af0e8bcb0eb48484943cf87f94c9e2583e0"
+      "sha256": "5aff59d3b2af53834a9e5fbfe2c070fbfe68dd84f2087b1dc52e7464a08fedd3"
     },
     {
       "name": "uml-mcp-llm-visualizer",

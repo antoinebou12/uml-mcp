@@ -47,7 +47,9 @@ BATCH_B = (
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 ENTRY_POINTS = PROJECT["project"]["entry-points"]["uml_mcp.renderers"]
 RENDERERS: dict[str, Any] = {}
-for _name in sorted(BUNDLED_RENDERERS):
+#: Bundled renderers whose pages are static; their own smoke prompt covers them.
+STATIC_RENDERERS = frozenset({"diagram-design"})
+for _name in sorted(BUNDLED_RENDERERS - STATIC_RENDERERS):
     _module, _class = ENTRY_POINTS[_name].split(":")
     _renderer = getattr(importlib.import_module(_module), _class)()
     RENDERERS.update(dict.fromkeys(_renderer.diagram_types, _renderer))

@@ -26,8 +26,12 @@ BY_TYPE = {
 }
 
 
+DESIGN_TYPES = sorted(t for t in BY_TYPE if t.startswith(builder.DESIGN_PREFIX))
+
+
 def test_every_plugin_type_has_skill_metadata():
-    assert set(BY_TYPE) == set(builder.TYPES)
+    assert set(BY_TYPE) == set(builder.TYPES) | set(DESIGN_TYPES)
+    assert len(DESIGN_TYPES) == 54
 
 
 def test_generated_files_are_current():
@@ -57,6 +61,41 @@ def test_type_skill_is_well_formed_and_its_example_validates(dtype):
     assert renderer.validate(dtype, source) == []  # type: ignore[attr-defined]
     out = renderer.render(dtype, source, "svg")  # type: ignore[attr-defined]
     assert out.content.startswith(b"<svg")
+
+
+@pytest.mark.parametrize("dtype", DESIGN_TYPES)
+def test_design_type_skill_carries_the_upstream_guide(dtype):
+    text = (builder.SKILLS / dtype / "SKILL.md").read_text(encoding="utf-8")
+    front = yaml.safe_load(text.split("---", 2)[1])
+    assert front["name"] == dtype
+    assert len(" ".join(front["description"].split())) <= builder.MAX_DESCRIPTION
+    assert f"**`diagram_type`:** `{dtype}`" in text
+    for heading in (
+        "## Source contract",
+        "## Styling",
+        "## Example source",
+        "## Type guide: ",
+    ):
+        assert heading in text, heading
+    assert f"uml://examples/{dtype}" in text
+    assert "skill://uml-mcp-guides/diagram-design/SKILL.md" in text
+    # upstream relative links are rewritten: siblings or the pinned upstream commit
+    for target in re.findall(r"\]\(([^)\s]+)\)", text):
+        assert target.startswith(("https://", "../", "#")), target
+        if target.startswith("../design_"):
+            assert (builder.SKILLS / target[3:].split("#")[0]).is_file(), target
+
+
+def test_design_guide_has_the_house_rules_and_every_type():
+    text = (
+        ROOT / ".skill" / "skills" / "uml-mcp-diagram-design" / "SKILL.md"
+    ).read_text(encoding="utf-8")
+    assert "skill://uml-mcp-diagrams/SKILL.md" in text
+    for heading in ("## Philosophy", "## Anti-patterns", "## Tokens", "## Connectors"):
+        assert heading in text, heading
+    for dtype in DESIGN_TYPES:
+        assert f"| `{dtype}` |" in text, dtype
+    assert "#bf4520" in text and "MIT" in text
 
 
 @pytest.mark.parametrize("topic", sorted(builder.GUIDES))

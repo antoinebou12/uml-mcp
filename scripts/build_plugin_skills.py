@@ -17,6 +17,7 @@ Run from the repo root::
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,7 @@ for _name in (
     "trace",
     "c4",
     "timeline",
+    "diagram-design",
 ):
     _src = ROOT / "examples" / "plugins" / f"uml-mcp-plugin-{_name}" / "src"
     if str(_src) not in sys.path:
@@ -55,6 +57,7 @@ def renderers() -> dict[str, Any]:
     from uml_mcp_plugin_c4 import C4Renderer
     from uml_mcp_plugin_d3 import D3Renderer
     from uml_mcp_plugin_deps import DepsRenderer
+    from uml_mcp_plugin_diagram_design import DiagramDesignRenderer
     from uml_mcp_plugin_llm_visualizer import LLMVisualizerRenderer
     from uml_mcp_plugin_schema import SchemaRenderer
     from uml_mcp_plugin_stack_diagram import StackDiagramRenderer
@@ -73,6 +76,7 @@ def renderers() -> dict[str, Any]:
         "trace": TraceRenderer(),
         "c4": C4Renderer(),
         "timeline": TimelineRenderer(),
+        "diagram-design": DiagramDesignRenderer(),
     }
 
 
@@ -520,17 +524,229 @@ def guide(topic: str, specs: dict[str, Any]) -> str:
     )
 
 
+# --- diagram-design: one skill per upstream visual type, built from its type guide ---
+
+DESIGN_PREFIX = "design_"
+DESIGN_TOPIC = "diagram-design"
+DESIGN_UPSTREAM = (
+    ROOT / "examples" / "plugins" / "uml-mcp-plugin-diagram-design" / "upstream"
+)
+_LINK = re.compile(r"\]\((?!https?:|#|mailto:)([^)\s]+)\)")
+_HEADING = re.compile(r"^(#{1,5}) ", re.MULTILINE)
+
+
+def design_catalog() -> dict[str, Any]:
+    from uml_mcp_plugin_diagram_design import catalog
+
+    return catalog()
+
+
+def _upstream_blob(path: str) -> str:
+    meta = design_catalog()
+    return f"{meta['upstream']}/blob/{meta['commit']}/skills/diagram-design/{path}"
+
+
+def _relink(text: str, base: str) -> str:
+    """Upstream relative links: sibling type guides become sibling skills; the rest
+    point at the pinned upstream commit."""
+
+    def replace(match: re.Match[str]) -> str:
+        target, _, anchor = match[1].partition("#")
+        anchor = f"#{anchor}" if anchor else ""
+        name = target.rsplit("/", 1)[-1]
+        if name.startswith("type-") and name.endswith(".md"):
+            key = name[5:-3].replace("-", "_")
+            return f"](../{DESIGN_PREFIX}{key}/SKILL.md{anchor})"
+        parts = [p for p in f"{base}/{target}".split("/") if p not in ("", ".")]
+        resolved: list[str] = []
+        for part in parts:
+            if part == "..":
+                if resolved:
+                    resolved.pop()
+            else:
+                resolved.append(part)
+        return f"]({_upstream_blob('/'.join(resolved))}{anchor})"
+
+    return _LINK.sub(replace, text)
+
+
+def _demote(text: str) -> str:
+    """One heading level down, outside fenced code."""
+    out, fenced = [], False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            fenced = not fenced
+        if not fenced and _HEADING.match(line):
+            line = "#" + line
+        out.append(line)
+    return "\n".join(out)
+
+
+def _section(markdown: str, heading: str) -> str:
+    """The body of a ``## heading`` section, up to the next heading of that level."""
+    match = re.search(
+        rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)",
+        markdown,
+        re.MULTILINE | re.DOTALL,
+    )
+    assert match, heading
+    return match[1].strip().rstrip("-").strip()
+
+
+def _subsection(markdown: str, heading: str) -> str:
+    match = re.search(
+        rf"^### {re.escape(heading)}\n(.*?)(?=^##+ |\Z)",
+        markdown,
+        re.MULTILINE | re.DOTALL,
+    )
+    assert match, heading
+    return match[1].strip()
+
+
+DESIGN_CONTRACT = (
+    '- One `<svg>` root with `xmlns="http://www.w3.org/2000/svg"` and a `viewBox`; no HTML '
+    "page around it. The plugin adds the eyebrow, the serif heading and the page.\n"
+    "- `<title>` (the heading) and `<desc>` (one sentence) as direct children of `<svg>`.\n"
+    "- Resolve every role placeholder (`{ink}`, `{accent @ 0.40}`, `{node-name}`) to the values "
+    "in the guide's tokens before sending.\n"
+    "- Rejected, with one message per problem: `<script>`, `<foreignObject>`, event handlers, "
+    "`javascript:` URLs, remote `href`/`url()`/`@import`, DOCTYPE or entities, shadows and blur "
+    "filters, and sources over 400 KB.\n"
+    "- Shared classes go in one `<style>` element inside the SVG; fonts fall back to local "
+    "families (`Geist, system-ui, sans-serif`), because remote stylesheets are not loaded."
+)
+
+
+def design_type_skill(name: str, spec: Any) -> str:
+    key = name[len(DESIGN_PREFIX) :].replace("_", "-")
+    entry = design_catalog()["types"][key]
+    label, use = entry["label"], entry["use"]
+    when = use[0].lower() + use[1:]
+    description = (
+        f"Draws a {label} as editorial SVG for uml-mcp (diagram_type={name}, bundled plugin "
+        f"diagram-design). Use when the user asks for {when}"
+    )
+    tail = (
+        "; follow this guide, then call validate_uml, then generate_uml_image (chat PNG) or "
+        "generate_uml with output_format html."
+    )
+    room = MAX_DESCRIPTION - len(tail)
+    if len(description) > room:
+        description = description[: room - 1].rsplit(" ", 1)[0] + "…"
+    description += tail
+    assert len(description) <= MAX_DESCRIPTION, name
+    reference = (DESIGN_UPSTREAM / "references" / entry["reference"]).read_text(
+        encoding="utf-8"
+    )
+    body = _demote(_relink(reference.strip(), "references"))
+    example_kb = len(spec.example.encode("utf-8")) / 1000
+    return (
+        "---\n"
+        f"name: {name}\n"
+        "description: >-\n"
+        f"  {description}\n"
+        "---\n\n"
+        f"# {name} diagram (uml-mcp plugin `diagram-design`)\n\n"
+        f"**`diagram_type`:** `{name}`  \n"
+        "**Backend:** `plugin:diagram-design` (bundled with uml-mcp, on by default)  \n"
+        f"**Output formats:** {', '.join(spec.formats)}\n\n"
+        f"{spec.description}\n\n"
+        "Load the workflow skill [uml-mcp-diagrams](../uml-mcp-diagrams/SKILL.md) and the "
+        f"house-style guide `skill://uml-mcp-guides/{DESIGN_TOPIC}/SKILL.md` (tokens, "
+        "typography, connector rules, anti-patterns). The type guide below is the upstream "
+        f"[diagram-design]({design_catalog()['upstream']}) reference by Cathryn Lavery (MIT).\n\n"
+        "## Source contract\n\n"
+        f"{DESIGN_CONTRACT}\n\n"
+        "## Styling\n\n"
+        "Colours live in the SVG. Use the house tokens from the guide (light paper `#f5f5f5`, "
+        "ink `#2d3142`, one or two `#bf4520` accents); `theme` does not recolour these types.\n\n"
+        "## Example source\n\n"
+        f"Read `uml://examples/{name}`: the upstream light example ({example_kb:.0f} KB), which "
+        "validates and renders as is. Start a new drawing from `uml://templates/"
+        f"{name}`.\n\n"
+        f"## Type guide: {label}\n\n"
+        f"{body}\n"
+    )
+
+
+def design_guide() -> str:
+    meta = design_catalog()
+    skill = (DESIGN_UPSTREAM / "SKILL.md").read_text(encoding="utf-8")
+    style = (DESIGN_UPSTREAM / "references" / "style-guide.md").read_text(
+        encoding="utf-8"
+    )
+    rows = "\n".join(
+        f"| `{DESIGN_PREFIX}{key.replace('-', '_')}` | {entry['label']} | {entry['use']} |"
+        for key, entry in meta["types"].items()
+    )
+
+    def part(text: str) -> str:
+        return _demote(_relink(text, "references"))
+
+    return (
+        "---\n"
+        f"name: uml-mcp-{DESIGN_TOPIC}\n"
+        "description: Draw editorial diagrams in the diagram-design house style, 54 types "
+        "(architecture, flowchart, sequence, quadrant, Sankey, Gantt, Wardley...) as hand-drawn "
+        "SVG (design_*).\n"
+        "---\n\n"
+        "# Diagram Design\n\n"
+        "Follow `skill://uml-mcp-diagrams/SKILL.md`. A port of "
+        f"[diagram-design]({meta['upstream']}) by Cathryn Lavery (MIT, commit "
+        f"`{meta['commit'][:7]}`): each of its 54 visual types is a `design_*` diagram type. "
+        "You draw one SVG from the type's guide in the house style below; the plugin checks it and "
+        "serves it as SVG, PNG or an editorial HTML page. Nothing executes and nothing is "
+        "fetched.\n\n"
+        "## Steps\n\n"
+        "1. Pick the type from the table. If a three-column table says the same thing, use the "
+        "table instead.\n"
+        "2. Read the type's skill (`.skill/skills/design_<type>/SKILL.md`) and its example from "
+        "`uml://examples/design_<type>`; keep the example's structure, not its content.\n"
+        "3. State the plan in one line (type, size, what the complexity budget leaves out), then "
+        "draw.\n"
+        "4. Call `validate_uml`; every message names the element to fix.\n"
+        "5. Render with `generate_uml_image` for a chat image or `generate_uml` with "
+        '`output_format: "html"` for the page.\n\n'
+        "## Source contract\n\n"
+        f"{DESIGN_CONTRACT}\n\n"
+        "## Types\n\n"
+        "| Type | Visual | Use when you are showing |\n"
+        "| --- | --- | --- |\n"
+        f"{rows}\n\n"
+        "## Philosophy\n\n"
+        f"{part(_section(skill, '1. Philosophy'))}\n\n"
+        "## Anti-patterns\n\n"
+        f"{part(_section(skill, '4. Universal Anti-patterns'))}\n\n"
+        "## Tokens\n\n"
+        f"{part(_subsection(style, 'Semantic roles'))}\n\n"
+        "## Typography\n\n"
+        f"{part(_section(style, 'Typography'))}\n\n"
+        "## Stroke, radius, spacing\n\n"
+        f"{part(_section(style, 'Stroke, radius, spacing'))}\n\n"
+        "## Node type → treatment\n\n"
+        f"{part(_section(style, 'Node type → treatment'))}\n\n"
+        "## Connectors\n\n"
+        f"{part(_subsection(skill, 'Mandatory connector rules'))}\n\n"
+        "## Complexity budget\n\n"
+        f"{part(_subsection(skill, 'Complexity budget (per diagram)'))}\n"
+    )
+
+
 def outputs() -> dict[Path, str]:
     specs: dict[str, Any] = {}
     for renderer in renderers().values():
         specs.update(renderer.diagram_types)
-    missing = set(specs) - set(TYPES)
+    design = {name for name in specs if name.startswith(DESIGN_PREFIX)}
+    missing = set(specs) - set(TYPES) - design
     assert not missing, f"add skills metadata for: {sorted(missing)}"
     out: dict[Path, str] = {
         SKILLS / name / "SKILL.md": type_skill(name, specs[name]) for name in TYPES
     }
-    for topic in GUIDES:
-        text = guide(topic, specs)
+    for name in sorted(design):
+        out[SKILLS / name / "SKILL.md"] = design_type_skill(name, specs[name])
+    guides = {topic: guide(topic, specs) for topic in GUIDES}
+    guides[DESIGN_TOPIC] = design_guide()
+    for topic, text in guides.items():
         for base in GUIDE_BASES:
             out[ROOT / base / f"uml-mcp-{topic}" / "SKILL.md"] = text
     return out
@@ -553,7 +769,10 @@ def main(argv: list[str]) -> int:
             "Out of date (run scripts/build_plugin_skills.py):\n  " + "\n  ".join(stale)
         )
         return 1
-    print(f"OK: {len(TYPES)} plugin type skills and {len(GUIDES)} guides")
+    print(
+        f"OK: {len(TYPES)} plugin type skills, {len(design_catalog()['types'])} "
+        f"diagram-design skills and {len(GUIDES) + 1} guides"
+    )
     return 0
 
 

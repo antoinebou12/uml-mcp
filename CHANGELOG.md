@@ -9,6 +9,16 @@ No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
 
 ### Added
 
+- Diagram Design plugin (`diagram-design`, bundled and on by default): the 54 editorial visual
+  types of [diagram-design](https://github.com/cathrynlavery/diagram-design) by Cathryn Lavery
+  (MIT), each its own `design_*` diagram type. The agent draws one SVG from the type's skill,
+  built from the upstream type reference, and a house-style guide
+  (`skill://uml-mcp-guides/diagram-design/SKILL.md`). `validate_uml` rejects scripts,
+  `foreignObject`, event handlers, remote assets, entities, shadows and a missing `viewBox`,
+  `<title>` or `<desc>`, one message each; output is SVG, PNG or a static editorial page. Every
+  upstream example is vendored as the type's example (`scripts/vendor_diagram_design.py`).
+- `uml://examples` points to `uml://examples/{diagram_type}` for examples over 8 KB instead of
+  inlining them.
 - README gallery of all 37 Kroki catalog types (`docs/assets/kroki/`), regenerated with
   `uv run python scripts/build_kroki_gallery.py`.
 - Offline PlantUML fallback via local `plantuml.jar` (Java 11+): when Kroki fails for a

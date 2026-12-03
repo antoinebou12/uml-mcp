@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import yaml
@@ -34,6 +35,7 @@ NON_TYPE_SKILLS = frozenset(
         "uml-mcp-agent-trace",
         "uml-mcp-c4-model",
         "uml-mcp-timeline",
+        "uml-mcp-diagram-design",
     }
 )
 
@@ -56,7 +58,16 @@ PLUGIN_TYPE_SKILLS = frozenset(
         "c4_model",
         "timeline",
     }
-)
+) | {
+    "design_" + key.replace("-", "_")
+    for key in json.loads(
+        (
+            ROOT
+            / "examples/plugins/uml-mcp-plugin-diagram-design/src"
+            / "uml_mcp_plugin_diagram_design/catalog.json"
+        ).read_text(encoding="utf-8")
+    )["types"]
+}
 
 
 def test_every_diagram_type_has_matching_agent_skill():

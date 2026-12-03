@@ -163,6 +163,7 @@ nav:
       - Agent traces: plugins/trace.md
       - C4 model: plugins/c4.md
       - Timelines: plugins/timeline.md
+      - Diagram Design (54 editorial types): plugins/diagram-design.md
       - Architecture diagrams: plugins/architecture.md
   - Developers:
       - developers/index.md
