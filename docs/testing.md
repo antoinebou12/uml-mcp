@@ -22,6 +22,8 @@ paste it alone (four batch calls, two stack theme images, one invalid source).
 The 54 static `design_*` types have their own
 [Diagram Design prompt](https://github.com/antoinebou12/uml-mcp/blob/main/tests/prompts/diagram_design_smoke_test.md): one catalog call, six
 batch calls with a shared SVG, one PNG and one invalid source.
+`uv run python scripts/run_prompt_smoke.py --discovery search` (or `code`) replays
+both plans through tool search or Code Mode; see [Tool discovery](reference/tool-discovery.md).
 Do not interpret a successful backend render as a readable preview or a verified
 download.
 

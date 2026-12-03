@@ -24,6 +24,7 @@ description: Navigate the UML-MCP repository and its documentation quickly. Maps
 | Env settings | `mcp_core/core/config.py` | `tests/test_config.py` | `docs/configuration.md` |
 | Audit, metrics, rate limits, logging | `mcp_core/observability/`, `mcp_core/core/http_observability.py` | `tests/test_observability.py` | `docs/enterprise/operations.md` |
 | Lint (`uml-mcp lint`) | `mcp_core/quality/lint.py` | `tests/test_lint.py` | `docs/developers/linting.md` |
+| Tool discovery modes (`tools.discovery`), tool fingerprints | `mcp_core/tools/discovery.py`, `fingerprint.py`, CLI `uml-mcp tools fingerprint` | `tests/test_tool_discovery.py`, `test_run_prompt_smoke.py` | `docs/reference/tool-discovery.md` |
 | Enterprise auth (Entra / OAuth) | `mcp_core/auth/` | `tests/test_auth_*.py`, `tests/http/entra-auth.http` | `docs/enterprise/` |
 | Admin dashboard | `mcp_core/auth/admin/`, `mcp_core/observability/admin_api.py` | `tests/test_auth_admin.py`, `test_admin_dashboard.py` | `docs/enterprise/admin-ui.md` |
 | Admin console + Kroki page (playground, Docker stack) | `mcp_core/admin/` (`kroki_routes.py`), `mcp_core/kroki/`, `frontend/src/pages/Kroki.tsx`, CLI `uml-mcp kroki` | `tests/test_admin_kroki.py`, `test_real_journeys.py`, `test_e2e_playwright.py` | `docs/admin/` (install, user guide, tour) |

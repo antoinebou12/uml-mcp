@@ -112,6 +112,8 @@ exception, with a reason, where the tool is defined:
 | CFG006 | info | admin | `allow_local_without_auth` is ignored while auth is on |
 | CFG007 / CFG008 | error | tools / rate_limit.tools | Unknown tool name (typo would silently do nothing) |
 | CFG009 | info | tools | Tool disabled by configuration |
+| CFG011 | error | tools.discovery | Discovery mode cannot work: Code Mode without `uml-mcp[code-mode]`, or an unknown `tools.pinned` tool |
+| CFG012 | info | tools.discovery | `search` or `code` mode is on: what `tools/list` shows |
 | AUTH001 | warning | tool | No `readOnlyHint` and no `tool_permissions` entry, so it defaults to write |
 | AUTH002 | warning | auth | `filter_tools_list` is set but auth mode is `none` (no effect) |
 

@@ -811,7 +811,7 @@
       "type": "context",
       "description": "Navigate the UML-MCP repository and its documentation quickly. Maps every feature (tools, rendering, auth, config file, audit, rate limits, lint, admin dashboard, Helm, docs) to its code, tests and docs, and lists the commands to verify a change. Use before editing UML-MCP code or docs, when answering \"where is X\", or when planning work from the .plan backlog.",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/uml-mcp-navigation/SKILL.md",
-      "sha256": "770daeef4ee4b6064a6fbbe2f5bb812b38eba13bddbc9540cd592a05ae271e94"
+      "sha256": "9ca26a1059b18d2f4be39abcbe55436395e5113efc3c31b039c6a642dda8ce65"
     },
     {
       "name": "uml-mcp-plantuml-c4",

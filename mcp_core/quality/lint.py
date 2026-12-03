@@ -228,6 +228,36 @@ def lint_config(
                         f"failed to load: {status.error}",
                     )
                 )
+    from ..tools.discovery import effective_mode, validate_discovery
+
+    try:
+        mode = effective_mode(app.tools)
+        validate_discovery(mode, app.tools, set(tools))
+    except ValueError as exc:
+        issues.append(
+            LintIssue(
+                "error",
+                "CFG011",
+                "tools.discovery",
+                str(exc),
+                "install uml-mcp[code-mode], fix tools.pinned or use standard",
+            )
+        )
+    else:
+        listed = {
+            "search": [*app.tools.pinned, "search_tools", "call_tool"],
+            "code": ["search", "get_schema", "execute"],
+        }.get(mode)
+        if listed:
+            issues.append(
+                LintIssue(
+                    "info",
+                    "CFG012",
+                    "tools.discovery",
+                    f"{mode} mode: tools/list shows {', '.join(listed)}; other "
+                    "tools stay callable but do not open the MCP App viewer",
+                )
+            )
     for name in app.tools.disabled:
         issues.append(
             LintIssue("info", "CFG009", f"tool:{name}", "disabled by configuration")

@@ -118,6 +118,14 @@ tools:
 Disabled tools are **not registered**: they don't appear in `tools/list`, and
 calling them returns "unknown tool".
 
+| Key | Default | Env var | Meaning |
+| --- | --- | --- | --- |
+| `tools.discovery` | `standard` | `MCP_TOOL_DISCOVERY` | `standard` lists every tool; `search` lists `tools.pinned` plus `search_tools`/`call_tool`; `code` exposes Code Mode (`search`, `get_schema`, `execute`; needs `uml-mcp[code-mode]`). See [Tool discovery](../reference/tool-discovery.md) |
+| `tools.pinned` | `[generate_uml_image]` | — | Tools still listed in `search` mode (they keep the MCP App viewer) |
+
+`uml-mcp lint` reports CFG011 when the mode cannot work (Code Mode without the
+Monty sandbox, an unknown pinned tool) and CFG012 (info) with what `tools/list` shows.
+
 ### `plugins`
 
 | Key | Default | Meaning |

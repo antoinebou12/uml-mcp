@@ -213,6 +213,18 @@ The previews below are the upstream examples rendered by UML-MCP. Regenerate the
 | `list_diagram_types` | The live catalog, including plugin types |
 | `generate_uml_batch` | Many diagrams in one call |
 
+Agents with many servers connected can list fewer tools with `tools.discovery` in
+`uml-mcp.yaml` (or `MCP_TOOL_DISCOVERY`); every tool stays callable.
+
+| Mode | `tools/list` shows | Connect-time size |
+| --- | --- | --- |
+| `standard` (default) | every tool | ~19,000 chars |
+| `search` | `generate_uml_image`, `search_tools`, `call_tool` (FastMCP BM25 tool search) | ~4,300 chars |
+| `code` | `search`, `get_schema`, `execute` (FastMCP Code Mode, `uml-mcp[code-mode]`) | ~2,350 chars |
+
+`uml-mcp tools fingerprint --check` detects tool-schema drift between deployments. See
+[Tool discovery and fingerprints](docs/reference/tool-discovery.md).
+
 Resources (`uml://types`, `uml://examples`, `uml://templates`...), prompts and skills
 (`skill://uml-mcp-diagrams/SKILL.md` plus focused guides) are listed in the
 [reference](docs/reference/index.md).
