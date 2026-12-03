@@ -150,6 +150,103 @@ def test_a_complete_tool_is_clean():
     assert lint_tool(_tool()) == []
 
 
+@pytest.mark.parametrize("value", [None, "false", 0, 1])
+def test_manufact_hints_require_booleans(value):
+    tool = _tool()
+    tool["annotations"]["readOnlyHint"] = value
+    issues = lint_tool(tool)
+    assert any(i.code == "tool-hints-invalid" and i.severity == "error" for i in issues)
+
+
+def test_manufact_title_and_name_limits():
+    tool = _tool(title=" ", name="x" * 65)
+    tool["annotations"]["title"] = "Legacy title"
+    assert {"tool-title-present", "tool-name-length"} <= codes(lint_tool(tool))
+    assert "tool-name-length" not in codes(lint_tool(_tool(name="x" * 64)))
+
+
+def test_manufact_metadata_byte_limits_and_hidden_characters():
+    assert "claude-code-metadata-length" in codes(
+        lint_tool(_tool(description="é" * 1025))
+    )
+    assert "claude-code-metadata-length" not in codes(
+        lint_tool(_tool(description="é" * 1024))
+    )
+    assert "tool-text-hidden-characters" in codes(
+        lint_tool(_tool(description="Render\u200ba diagram"))
+    )
+    assert "tool-text-hidden-characters" not in codes(
+        lint_tool(_tool(description="Render\na diagram\tfrom source"))
+    )
+    assert "claude-code-metadata-length" in codes(
+        lint_server(Surface(instructions="é" * 1025))
+    )
+
+
+@pytest.mark.parametrize("visibility", [[], "app", ["other"], ["app", "app"], [{}]])
+def test_manufact_invalid_visibility(visibility):
+    assert "tool-visibility-invalid" in codes(
+        lint_tool(_tool(_meta={"ui": {"visibility": visibility}}))
+    )
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {"type": "object", "properties": []},
+        {"type": "object", "required": ["x", "x"]},
+        {"type": "object", "required": [{}]},
+        {
+            "type": "object",
+            "properties": {
+                "result": {"type": "object", "properties": {}, "required": ["missing"]}
+            },
+        },
+        {"type": "object", "properties": {"result": {"anyOf": "invalid"}}},
+    ],
+)
+def test_manufact_nested_schema_structure(schema):
+    assert "schema-structure-invalid" in codes(lint_tool(_tool(outputSchema=schema)))
+
+
+def test_schema_examples_are_data_and_composed_properties_are_not_rejected():
+    schema = {
+        "type": "object",
+        "properties": {},
+        "required": ["value"],
+        "allOf": [{"properties": {"value": {"type": "string"}}}],
+        "examples": [{"required": "ordinary user data"}],
+    }
+    assert "schema-structure-invalid" not in codes(
+        lint_tool(_tool(outputSchema=schema))
+    )
+
+
+def test_manufact_batch_contract_and_frame_domains():
+    tool = _tool(_meta={"ui": {"resourceUri": "ui://app/view"}})
+    array = {"type": "array", "description": "Diagrams", "items": {"type": "object"}}
+    tool["inputSchema"]["properties"] = {"items": array}
+    tool["inputSchema"]["required"] = ["items"]
+    assert "tool-batch-contract-incomplete" in codes(lint_tool(tool))
+    array.update(
+        maxItems=20,
+        items={
+            "type": "object",
+            "properties": {"code": {"type": "string"}},
+            "required": ["code"],
+            "additionalProperties": False,
+        },
+    )
+    assert "tool-batch-contract-incomplete" not in codes(lint_tool(tool))
+    resource = {
+        "uri": "ui://app/view",
+        "_meta": {"ui": {"csp": {"frameDomains": ["blob:"]}}},
+    }
+    assert "view-frame-domains-present" in codes(lint_resource(resource))
+    resource["_meta"]["ui"]["csp"]["frameDomains"] = []
+    assert "view-frame-domains-present" not in codes(lint_resource(resource))
+
+
 def test_extended_tool_rules():
     got = codes(lint_tool(_tool(name="bad name/with slash")))
     assert {"tool-name-invalid", "tool-name-convention"} <= got
@@ -160,8 +257,12 @@ def test_extended_tool_rules():
     no_out = _tool()
     no_out.pop("outputSchema")
     assert "tool-no-output-schema" in codes(lint_tool(no_out))
-    assert "output-schema-not-object" in codes(
-        lint_tool(_tool(outputSchema={"type": "array"}))
+    assert (
+        lint_tool(_tool(outputSchema={"type": "array", "items": {"type": "string"}}))
+        == []
+    )
+    assert "schema-structure-invalid" in codes(
+        lint_tool(_tool(outputSchema={"type": "invalid"}))
     )
     open_schema = _tool()
     open_schema["inputSchema"] = {
