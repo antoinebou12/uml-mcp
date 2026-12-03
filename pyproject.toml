@@ -12,7 +12,7 @@ authors = [{ name = "antoinebou12", email = "antoinebou12@users.noreply.github.c
 requires-python = ">=3.12,<3.16"
 dependencies = [
     "fastapi>=0.141.1,<0.200.0",
-    "uvicorn>=0.54,<0.55",
+    "uvicorn>=0.55,<0.56",
     "pydantic>=2.14.0,<3",
     "pydantic-core>=2.50.0,<3",
     "rich==15.0.0",
