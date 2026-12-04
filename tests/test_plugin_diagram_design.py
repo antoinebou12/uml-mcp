@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -20,6 +21,7 @@ from uml_mcp_plugin_diagram_design import (
     TEMPLATE,
     DiagramDesignRenderer,
     catalog,
+    theme,
 )
 from uml_mcp_plugin_diagram_design.svgcheck import MAX_BYTES, check
 
@@ -319,3 +321,60 @@ def test_examples_resource_points_to_large_examples(monkeypatch):
     )
     single = json.loads(diagram_resources.get_example_for_type("design_high_level"))
     assert single["example"] == large
+
+
+_LIGHT_ONLY = ("#4f5d75", "#bf4520", "#ececec", "#5a6580", "#2e5aa8")
+
+
+@pytest.mark.parametrize("dtype", TYPES)
+def test_dark_skin_recolours_every_example(dtype):
+    example = RENDERER.diagram_types[dtype].example
+    assert example
+    night = theme.dark(example)
+    parsed, errors = check(night)
+    assert parsed and not errors
+    lowered = night.lower()
+    assert not [token for token in _LIGHT_ONLY if token in lowered]
+    # Ink tints turn into paper tints; only light paper tints come back as ink.
+    ink_tints = lowered.replace(" ", "").count("rgba(45,49,66,")
+    assert ink_tints == example.replace(" ", "").count("rgba(245,245,245,")
+    assert "#2d3142" in lowered or "#393e53" in lowered  # dark paper or paper-2
+    # Text content (titles, labels) is never recoloured.
+    light = check(example)[0]
+    assert light and parsed.title == light.title
+
+
+def test_dark_skin_covers_every_colour_the_examples_use():
+    colour = re.compile(
+        r"#[0-9a-f]{6}\b|#[0-9a-f]{3}\b|rgba?\((\d+),(\d+),(\d+)", re.IGNORECASE
+    )
+    unknown: set[str] = set()
+    for dtype in TYPES:
+        example = (RENDERER.diagram_types[dtype].example or "").replace(" ", "")
+        for match in colour.finditer(example):
+            token = match.group(0).lower()
+            if match.group(1):
+                rgb = tuple(int(part) for part in match.groups())
+                if rgb not in theme.RGB:
+                    unknown.add(token)
+            elif token not in theme.HEX and token not in {"#fff", "#ffffff"}:
+                unknown.add(token)
+    # A newly vendored example with a new colour needs a dark value in theme.py.
+    assert not unknown
+
+
+def test_dark_skin_reads_white_by_role():
+    svg = drawing(
+        '<rect width="10" height="10" fill="#ffffff"/>'
+        '<text x="1" y="9" fill="white">On ink</text>'
+        "<style>.chip{fill:#fff}.label{fill:white;font:600 8px sans-serif}</style>"
+        '<rect width="4" height="4" fill="rgba(191,69,32,0.08)" stroke="#bf4520"/>'
+        '<use href="#fad" color="#2d3142"/>'
+    )
+    night = theme.dark(svg)
+    assert '<rect width="10" height="10" fill="#393e53"/>' in night
+    assert '<text x="1" y="9" fill="#2d3142">On ink</text>' in night
+    assert ".chip{fill:#393e53}" in night
+    assert ".label{fill:#2d3142;" in night
+    assert 'fill="rgba(240,138,89,0.08)" stroke="#f08a59"' in night
+    assert 'href="#fad" color="#f5f5f5"' in night
