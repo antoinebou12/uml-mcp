@@ -12,7 +12,19 @@ from .layout import layout
 from .render import Skin, render_svg
 from .spec import MAX_NODES, SpecError, parse
 
-FEATURES = ("zoom", "pan", "fit", "theme", "directions")
+#: what the HTML page lets a reader do (the shared helper adds the first eight)
+FEATURES = (
+    "zoom",
+    "pan",
+    "fit",
+    "hide",
+    "collapse",
+    "hover",
+    "screenshot",
+    "export",
+    "theme",
+    "directions",
+)
 
 
 @dataclass(frozen=True)
@@ -21,6 +33,8 @@ class TypeDef:
     example: str
     template: str
     direction: str = "LR"
+    #: interaction features when they differ from ``FEATURES`` (e.g. no groups to collapse)
+    features: tuple[str, ...] | None = None
 
 
 class AutoLayoutRenderer:
@@ -42,7 +56,7 @@ class AutoLayoutRenderer:
                 template=t.template,
                 version=self.version,
                 source_schema=self.schema,
-                interaction_features=FEATURES,
+                interaction_features=t.features or FEATURES,
                 security_profile="sandboxed",
                 renderer_capabilities_version=2,
             )

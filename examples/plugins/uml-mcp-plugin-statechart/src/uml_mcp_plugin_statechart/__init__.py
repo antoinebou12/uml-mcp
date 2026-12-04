@@ -21,7 +21,20 @@ from .svg import render_svg
 __all__ = ["StatechartRenderer"]
 
 TYPE = "state_machine"
-FEATURES = ("zoom", "pan", "fit", "theme", "inspect", "simulate", "undo", "export")
+FEATURES = (
+    "zoom",
+    "pan",
+    "fit",
+    "hide",
+    "collapse",
+    "hover",
+    "screenshot",
+    "export",
+    "theme",
+    "inspect",
+    "simulate",
+    "undo",
+)
 
 
 class StatechartRenderer:

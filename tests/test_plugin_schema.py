@@ -534,12 +534,12 @@ def test_page_focus_trace_search_and_export(width, height):
         assert "var(--" not in svg
         assert not re.search(r'class="[^"]*\b(dim|on|hl)\b', svg)
         with page.expect_download() as dl:
-            page.click("details.menu summary")
-            page.click("#x-svg")
+            page.click("#ix-export summary")
+            page.click("#ix-svg")
         assert dl.value.suggested_filename == "Shop-database.svg"
         with page.expect_download() as dl:
-            page.click("details.menu summary")
-            page.click("#x-png")
+            page.click("#ix-export summary")
+            page.click("#ix-png")
         assert dl.value.suggested_filename == "Shop-database.png"
         exported = page.evaluate("window.__schema.htmlText()")
         tag = exported[: exported.index(">", exported.index("<html"))]
@@ -548,6 +548,7 @@ def test_page_focus_trace_search_and_export(width, height):
             and "data-embedded" not in tag
             and 'data-auto="0"' in tag
         )
+        assert exported.count('id="ix-state"') == 1
         assert not errors, errors
         browser.close()
 
@@ -570,7 +571,7 @@ def test_page_inside_a_frame_hands_exports_to_the_host():
         "<!doctype html><body style='margin:0'><iframe id='f' style='width:560px;height:430px;border:0'></iframe>"
         "<script>window.got=[];addEventListener('message',e=>{window.got.push(e.data);"
         "if(e.data.type==='uml-mcp/plugin-ready'){f.contentWindow.postMessage({type:'uml-mcp/plugin-bridge-ready'},'*');"
-        "f.contentWindow.postMessage({type:'uml-mcp/plugin-export',format:'svg'},'*');}});"
+        "['svg','png','html','view'].forEach(x=>f.contentWindow.postMessage({type:'uml-mcp/plugin-export',format:x},'*'));}});"
         "document.getElementById('f').srcdoc="
         + json.dumps(html).replace("</", "<\\/")
         + ";</script></body>"
@@ -578,14 +579,245 @@ def test_page_inside_a_frame_hands_exports_to_the_host():
     with playwright.sync_playwright() as pw:
         browser, page, errors = _open(pw, host, 600, 480)
         page.wait_for_function(
-            "window.got.some(m => m.type === 'uml-mcp/plugin-download')", timeout=5000
+            "window.got.filter(m => m.type === 'uml-mcp/plugin-download').length >= 4",
+            timeout=8000,
         )
         got = page.evaluate("window.got")
-        download = next(m for m in got if m["type"] == "uml-mcp/plugin-download")
-        assert download["filename"] == "Shop-database.svg"
-        assert base64.b64decode(download["blob"]).startswith(b"<svg")
+        # one bridge: one ready message, one download per request
+        assert sum(m["type"] == "uml-mcp/plugin-ready" for m in got) == 1
+        names = {
+            m["filename"]: base64.b64decode(m["blob"])
+            for m in got
+            if m["type"] == "uml-mcp/plugin-download"
+        }
+        assert set(names) == {
+            "Shop-database.svg",
+            "Shop-database.png",
+            "Shop-database.html",
+            "Shop-database-view.png",
+        }
+        assert names["Shop-database.svg"].startswith(b"<svg")
+        assert names["Shop-database-view.png"].startswith(b"\x89PNG")
+        assert b'id="ix-state"' in names["Shop-database.html"]
+        assert b"data-embedded" not in names["Shop-database.html"][:400]
         frame = page.frame_locator("#f")
         assert frame.locator("html").get_attribute("data-embedded") == "1"
         assert frame.locator(".ident").is_hidden()
+        assert not errors, errors
+        browser.close()
+
+
+# ----------------------------------------------------------------------------- shared controls
+
+
+def _hidden(page, selector: str) -> bool:
+    return "ix-hidden" in (page.get_attribute(selector, "class") or "")
+
+
+def _group_id(page, name: str) -> str:
+    gid = page.get_attribute(
+        f'[data-ix-group][data-ix-label="{name}"]', "data-ix-group"
+    )
+    assert gid
+    return gid
+
+
+def test_page_marks_up_tables_relations_and_groups():
+    page = SchemaRenderer().render("db_schema", EXAMPLE, "html").content.decode()
+    assert 'data-ix-node="order_items" data-ix-cat="join"' in page
+    assert 'data-ix-node="orders" data-ix-cat="table"' in page
+    assert 'data-ix-from="orders" data-ix-to="customers"' in page
+    assert 'data-ix-label="Orders"' in page and "data-ix-group=" in page
+    # the old page-only controls are gone; the helper builds the shared ones
+    for old in ('id="zin"', 'id="fit"', 'id="x-svg"', 'id="zoomval"'):
+        assert old not in page
+    # one viewer bridge: the helper's
+    assert page.count("uml-mcp/plugin-ready") == 1
+    assert page.count("uml-mcp/plugin-download") == 1
+    # the static SVG stays free of page markup
+    svg = SchemaRenderer().render("db_schema", EXAMPLE, "svg").content.decode()
+    assert "data-ix" not in svg
+    spec = SchemaRenderer().diagram_types["db_schema"]
+    assert {
+        "zoom",
+        "pan",
+        "fit",
+        "hide",
+        "collapse",
+        "hover",
+        "screenshot",
+        "export",
+    } <= set(spec.interaction_features)
+
+
+def test_page_zoom_fit_and_keys():
+    html = SchemaRenderer().render("db_schema", EXAMPLE, "html").content.decode()
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, html, 1100, 720)
+        for control in (
+            "#ix-zout",
+            "#ix-zin",
+            "#ix-fit",
+            "#ix-reset",
+            "#ix-shot",
+            "#theme",
+            "#q",
+        ):
+            assert page.is_visible(control), control
+        fitted = page.evaluate("__schema.zoom")
+        page.click("#ix-zin")
+        assert page.evaluate("__schema.zoom") == pytest.approx(fitted * 1.25)
+        assert page.inner_text("#ix-zoomval") == f"{round(fitted * 125)}%"
+        page.click("#ix-zout")
+        page.click("#ix-zout")
+        assert page.evaluate("__schema.zoom") < fitted
+        page.click("#ix-fit")
+        assert page.evaluate("__schema.zoom") == pytest.approx(fitted)
+        page.mouse.move(600, 400)
+        page.keyboard.press("+")
+        assert page.evaluate("__schema.zoom") > fitted
+        page.keyboard.press("-")
+        page.keyboard.press("-")
+        assert page.evaluate("__schema.zoom") < fitted
+        page.keyboard.press("0")
+        assert page.evaluate("__ix.fitted")
+        # a drag pans and does not count as a click on the table under the pointer
+        box = page.locator('.table[data-table="orders"] .tname').bounding_box()
+        assert box
+        page.mouse.move(box["x"] + 5, box["y"] + 5)
+        page.mouse.down()
+        page.mouse.move(box["x"] + 85, box["y"] + 45, steps=6)
+        page.mouse.up()
+        assert not page.evaluate("__ix.fitted")
+        assert page.evaluate("__schema.selected") is None
+        page.click("#ix-reset")
+        assert page.evaluate("__ix.fitted")
+        # "/" still opens the search; typing there does not zoom
+        page.keyboard.press("/")
+        page.keyboard.type("-0+")
+        assert page.evaluate("__ix.fitted")
+        assert not errors, errors
+        browser.close()
+
+
+def test_page_hides_join_tables_and_collapses_groups():
+    html = SchemaRenderer().render("db_schema", EXAMPLE, "html").content.decode()
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, html, 1100, 720)
+        page.click("#ix-show summary")
+        legend = page.locator('#ix-show button[data-ix-key="join"]')
+        assert "Join tables" in legend.inner_text()
+        legend.click()
+        assert legend.get_attribute("aria-pressed") == "false"
+        assert _hidden(page, '.table[data-table="order_items"]')
+        assert _hidden(page, '.table[data-table="product_categories"]')
+        # their relations, crow's feet and labels go with them
+        assert _hidden(page, '.rel[data-from="order_items"]')
+        assert not _hidden(page, '.table[data-table="orders"]')
+        assert not _hidden(page, '.rel[data-from="orders"][data-to="customers"]')
+        page.click("#ix-showall")
+        assert not _hidden(page, '.table[data-table="order_items"]')
+        # collapse the Orders group with its fold button
+        gid = _group_id(page, "Orders")
+        fold = page.locator(f'.ix-fold[data-ix-fold="{gid}"]').first
+        assert fold.get_attribute("aria-expanded") == "true"
+        fold.click()
+        assert fold.get_attribute("aria-expanded") == "false"
+        assert _hidden(page, '.table[data-table="orders"]')
+        assert _hidden(page, '.rel[data-from="orders"][data-to="customers"]')
+        assert not _hidden(page, '.table[data-table="customers"]')
+        assert not _hidden(page, f'[data-ix-group="{gid}"]')
+        # the Show menu lists it too, and the export leaves hidden tables out
+        page.click("#ix-show summary")
+        row = page.locator(f'#ix-show button[data-ix-fold="{gid}"]')
+        assert row.get_attribute("aria-expanded") == "false"
+        svg = page.evaluate("__schema.svgText()")
+        root = ET.fromstring(svg)
+        names = {
+            g.get("data-table") for g in root.iter(f"{NS}g") if g.get("data-table")
+        }
+        assert "orders" not in names and "customers" in names
+        assert "ix-fold" not in svg and "ix-hidden" not in svg
+        # searching for a hidden table brings it back
+        page.keyboard.press("Escape")
+        page.click("#q")
+        page.keyboard.type("orders")
+        page.keyboard.press("Enter")
+        assert page.evaluate("__schema.selected") == "orders"
+        assert not _hidden(page, '.table[data-table="orders"]')
+        assert not errors, errors
+        browser.close()
+
+
+def test_page_hover_lights_relations_with_a_tooltip_and_keeps_the_trace():
+    html = SchemaRenderer().render("db_schema", EXAMPLE, "html").content.decode()
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, html, 1100, 720)
+        page.hover('.table[data-table="orders"] .tname')
+        assert page.is_visible("#ix-tip")
+        assert page.inner_text("#ix-tip b") == "orders"
+        tip = page.inner_text("#ix-tip")
+        assert "columns" in tip and "PK: id" in tip and "customers" in tip
+        rel = page.locator('.rel[data-from="orders"][data-to="customers"]').first
+        assert "ix-rel" in (rel.get_attribute("class") or "")
+        far = page.locator('.rel[data-from="addresses"]').first
+        assert "ix-rel" not in (far.get_attribute("class") or "")
+        page.wait_for_timeout(250)  # past the opacity transition
+        assert float(far.evaluate("e => getComputedStyle(e).opacity")) < 0.3
+        # a relation shows its ends and cardinality
+        page.mouse.move(5, 700)
+        assert page.is_hidden("#ix-tip")
+        # hovering a column still traces its key path, and the path stays lit
+        page.hover('.table[data-table="order_items"] .col[data-col="order_id"] .cname')
+        on = page.locator(".rel.on")
+        assert on.count() == 1
+        page.wait_for_timeout(250)  # past the opacity transition
+        assert float(on.first.evaluate("e => getComputedStyle(e).opacity")) == 1
+        assert page.locator(".col.hl").count() == 2
+        page.mouse.move(5, 700)
+        assert page.locator(".rel.on").count() == 0
+        assert not errors, errors
+        browser.close()
+
+
+def test_page_screenshot_exports_and_reopened_export_keeps_state():
+    html = SchemaRenderer().render("db_schema", EXAMPLE, "html").content.decode()
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, html, 1100, 720)
+        gid = _group_id(page, "Catalog")
+        page.locator(f'.ix-fold[data-ix-fold="{gid}"]').first.click()
+        page.click("#theme")
+        theme = page.get_attribute("html", "data-theme")
+        page.click("#ix-zin")
+        with page.expect_download() as dl:
+            page.click("#ix-shot")
+        assert dl.value.suggested_filename == "Shop-database-view.png"
+        assert Path(dl.value.path()).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+        with page.expect_download() as dl:
+            page.click("#ix-export summary")
+            page.click("#ix-png")
+        assert Path(dl.value.path()).read_bytes()[:4] == b"\x89PNG"
+        with page.expect_download() as dl:
+            page.click("#ix-export summary")
+            page.click("#ix-html")
+        assert dl.value.suggested_filename == "Shop-database.html"
+        exported = Path(dl.value.path()).read_text(encoding="utf-8")
+        assert exported.count('id="ix-state"') == 1
+        page.set_content(exported)
+        # the reopened page keeps the theme, the collapsed group and the zoom
+        assert page.get_attribute("html", "data-theme") == theme
+        assert _hidden(page, '.table[data-table="products"]')
+        assert not page.evaluate("__ix.fitted")
+        # and every control still works
+        page.click("#ix-show summary")
+        page.click("#ix-showall")
+        assert not _hidden(page, '.table[data-table="products"]')
+        page.click("#ix-fit")
+        assert page.evaluate("__ix.fitted")
+        page.locator('.table[data-table="products"] .tname').click()
+        assert page.inner_text("#detail h2") == "products"
+        page.hover('.table[data-table="customers"] .tname')
+        assert page.inner_text("#ix-tip b") == "customers"
+        assert page.evaluate("__schema.htmlText()").count('id="ix-state"') == 1
         assert not errors, errors
         browser.close()

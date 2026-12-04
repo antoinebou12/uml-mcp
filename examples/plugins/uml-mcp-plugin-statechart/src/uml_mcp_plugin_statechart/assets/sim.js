@@ -16,7 +16,6 @@
 (function () {
   'use strict';
   var root = document.documentElement;
-  var original = '<!doctype html>\n' + root.outerHTML + '\n';
   if (window.self !== window.top) root.setAttribute('data-embedded', '1');
   var M = JSON.parse(document.getElementById('machine').textContent);
   var S = M.states, T = M.transitions;
@@ -233,7 +232,7 @@
   svg.querySelectorAll('.sc-label').forEach(function (g) { (labelEls[g.getAttribute('data-tid')] = labelEls[g.getAttribute('data-tid')] || []).push(g); });
   var eventsBox = document.getElementById('events'), activeBox = document.getElementById('active');
   var logList = document.getElementById('log'), status = document.getElementById('status');
-  var undoBtn = document.getElementById('undo'), resetBtn = document.getElementById('reset');
+  var undoBtn = document.getElementById('undo'), restartBtn = document.getElementById('restart');
   var card = document.getElementById('card'), selected = null;
 
   function el(tag, text, cls) {
@@ -316,7 +315,7 @@
     logList.scrollTop = logList.scrollHeight;
     document.getElementById('stepcount').textContent = String(log.length - 1);
     undoBtn.disabled = !undo.length;
-    resetBtn.disabled = log.length <= 1;
+    restartBtn.disabled = log.length <= 1;
     if (step) {
       animate(step.tids);
       say(step.event + ' → ' + step.to.map(pathName).join(', ') + (finished ? ' (finished)' : ''));
@@ -379,50 +378,17 @@
     refit();
   }
 
-  // ---------------------------------------------------------------- pan, zoom, fit
-  var vb = svg.viewBox.baseVal, W = vb.width, H = vb.height;
-  var k = 1, x = 0, y = 0, drag = null, moved = 0, fitted = true;
-  var readout = document.getElementById('zoomval');
-  function apply() { stage.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + k + ')'; readout.textContent = Math.round(k * 100) + '%'; }
-  function fit() {
-    var r = main.getBoundingClientRect();
-    var inset = (!card.hidden && r.width >= 760) ? 300 : 0;
-    var w = Math.max(120, r.width - inset), h = Math.max(80, r.height);
-    k = Math.min(w / W, h / H, 1.5) * 0.97;
-    x = (w - W * k) / 2; y = (h - H * k) / 2; fitted = true; apply();
-  }
-  function refit() { if (fitted) fit(); }
-  function zoom(f, px, py) {
-    var r = main.getBoundingClientRect(), cx = px === undefined ? r.width / 2 : px, cy = py === undefined ? r.height / 2 : py;
-    var nk = Math.max(0.1, Math.min(6, k * f));
-    x = cx - ((cx - x) / k) * nk; y = cy - ((cy - y) / k) * nk; k = nk; fitted = false; apply();
-  }
-  main.addEventListener('pointerdown', function (e) {
-    if (card.contains(e.target)) return;
-    main.setPointerCapture(e.pointerId); main.classList.add('drag'); drag = [e.clientX, e.clientY]; moved = 0;
-  });
-  main.addEventListener('pointermove', function (e) {
-    if (!drag) return;
-    var dx = e.clientX - drag[0], dy = e.clientY - drag[1];
-    moved += Math.abs(dx) + Math.abs(dy);
-    if (moved > 5) fitted = false;
-    x += dx; y += dy; drag = [e.clientX, e.clientY]; apply();
-  });
-  main.addEventListener('pointerup', function (e) {
-    var was = drag; drag = null; main.classList.remove('drag');
-    if (!was || moved > 5) return;
-    var hits = document.elementsFromPoint(e.clientX, e.clientY);
-    var label = hits.map(function (n) { return n.closest && n.closest('.sc-label'); }).filter(Boolean)[0];
+  // ---------------------------------------------------------------- clicks on the drawing
+  // Pan, zoom, fit, hide, collapse, hover and exports come from the shared helper
+  // (UmlInteract); a click that ends a drag never reaches this handler.
+  main.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t.closest || card.contains(t) || t.closest('.ix-ui')) return;
+    var label = t.closest('.sc-label');
     if (label) { clickLabel(label.getAttribute('data-tid')); return; }
-    var hit = hits.map(function (n) { return n.closest && n.closest('.sc-state'); }).filter(Boolean)[0];
+    var hit = t.closest('.sc-state');
     if (hit) select(hit.getAttribute('data-id')); else if (selected !== null) deselect();
   });
-  main.addEventListener('pointercancel', function () { drag = null; main.classList.remove('drag'); });
-  main.addEventListener('wheel', function (e) {
-    e.preventDefault();
-    var r = main.getBoundingClientRect();
-    zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
-  }, { passive: false });
 
   function clickLabel(tid) {
     var t = T[tid];
@@ -442,74 +408,31 @@
     if (!undo.length) return;
     restore(undo.pop()); render(); say('Undone: back to ' + leaves(active).map(pathName).join(', '));
   });
-  resetBtn.addEventListener('click', function () { start(); render(); say('Reset to the initial state'); });
-  document.getElementById('fit').addEventListener('click', fit);
-  document.getElementById('zin').addEventListener('click', function () { zoom(1.2); });
-  document.getElementById('zout').addEventListener('click', function () { zoom(1 / 1.2); });
+  restartBtn.addEventListener('click', function () { start(); render(); say('Restarted from the initial state'); });
   var themeBtn = document.getElementById('theme');
   function isDark() { return root.getAttribute('data-theme') === 'dark'; }
   function label() { themeBtn.textContent = isDark() ? 'Light' : 'Dark'; }
   themeBtn.addEventListener('click', function () { root.setAttribute('data-theme', isDark() ? 'light' : 'dark'); label(); });
   window.addEventListener('keydown', function (e) {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-    if (e.key === 'Escape') deselect();
-    else if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undoBtn.click(); }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undoBtn.click(); }
   });
-  window.addEventListener('resize', refit);
 
-  // ---------------------------------------------------------------- exports
-  var hostBridge = false;
-  function fileName(ext) { return ((M.title || 'state-machine').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'state-machine') + '.' + ext; }
-  function download(content, type, name) {
-    var blob = content instanceof Blob ? content : new Blob([content], { type: type });
-    if (hostBridge) {
-      var reader = new FileReader();
-      reader.onload = function () {
-        window.parent.postMessage({ type: 'uml-mcp/plugin-download', filename: name, mime_type: type, blob: String(reader.result).split(',')[1] }, '*');
-      };
-      reader.readAsDataURL(blob);
-      return;
-    }
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-  }
+  // ---------------------------------------------------------------- export markup
+  // The static SVG: concrete colours (no CSS variables), no hidden items, no helper UI.
   function svgText() {
     var clone = svg.cloneNode(true);
-    clone.querySelectorAll('.sc-token').forEach(function (n) { n.remove(); });
-    clone.querySelectorAll('.sel,.fire').forEach(function (n) { n.classList.remove('sel', 'fire'); });
+    clone.querySelectorAll('.sc-token,.ix-hidden,.ix-ui').forEach(function (n) { n.remove(); });
+    clone.querySelectorAll('.sel,.fire,.ix-hover,.ix-rel,.ix-collapsed').forEach(function (n) {
+      n.classList.remove('sel', 'fire', 'ix-hover', 'ix-rel', 'ix-collapsed');
+    });
+    clone.classList.remove('ix-hovering');
     clone.querySelectorAll('[style]').forEach(function (n) { n.removeAttribute('style'); });
     var style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
     style.textContent = JSON.parse(document.getElementById('export-css').textContent)[isDark() ? 'dark' : 'light'];
     clone.insertBefore(style, clone.firstChild);
     clone.setAttribute('class', 'sc-svg ' + (isDark() ? 'dark' : 'light'));
     return new XMLSerializer().serializeToString(clone);
-  }
-  function closeMenu() { var m = document.querySelector('details.menu'); if (m) m.removeAttribute('open'); }
-  document.getElementById('save-svg').addEventListener('click', function () { closeMenu(); download(svgText(), 'image/svg+xml', fileName('svg')); });
-  document.getElementById('save-png').addEventListener('click', function () {
-    closeMenu();
-    var scale = Math.min(2, 8192 / Math.max(W, H)), img = new Image();
-    img.onload = function () {
-      var canvas = document.createElement('canvas');
-      canvas.width = Math.round(W * scale); canvas.height = Math.round(H * scale);
-      var ctx = canvas.getContext('2d'); ctx.scale(scale, scale); ctx.drawImage(img, 0, 0, W, H);
-      canvas.toBlob(function (blob) { if (blob) download(blob, 'image/png', fileName('png')); }, 'image/png');
-    };
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText());
-  });
-  document.getElementById('save-html').addEventListener('click', function () { closeMenu(); download(original, 'text/html', fileName('html')); });
-  if (window.parent !== window) {
-    window.addEventListener('message', function (event) {
-      if (event.source !== window.parent || !event.data) return;
-      if (event.data.type === 'uml-mcp/plugin-bridge-ready') { hostBridge = true; return; }
-      if (event.data.type !== 'uml-mcp/plugin-export') return;
-      var id = { svg: 'save-svg', png: 'save-png', html: 'save-html' }[event.data.format];
-      var control = id && document.getElementById(id);
-      if (control) control.click();
-    });
-    window.parent.postMessage({ type: 'uml-mcp/plugin-ready', exports: ['svg', 'png', 'html'] }, '*');
   }
 
   // ---------------------------------------------------------------- go
@@ -519,12 +442,74 @@
   var logBox = document.getElementById('logbox');
   if (window.innerWidth < 760) logBox.removeAttribute('open');
   logBox.addEventListener('toggle', refit);
-  label();
   start();
   render();
   say('Ready: ' + leaves(active).map(pathName).join(', '));
-  fit();
   if (M.warnings.length) document.getElementById('warn').textContent = '⚠ ' + M.warnings.length;
+
+  // legend categories: the leaf state kinds, then every event that draws an arrow
+  var cats = [
+    { key: 'simple', label: 'Simple states', color: 'var(--stroke)' },
+    { key: 'final', label: 'Final states', color: 'var(--ink)' },
+    { key: 'history', label: 'History states', color: 'var(--muted)' },
+  ];
+  var seenEv = {};
+  Object.keys(T).forEach(function (tid) {
+    var t = T[tid], ev = t.kind === 'done' ? 'onDone' : t.event;
+    if (seenEv[ev]) return;
+    seenEv[ev] = true;
+    cats.push({ key: 'ev:' + ev, label: t.kind === 'done' ? 'onDone (completion)' : 'on ' + ev, color: 'var(--edge)' });
+  });
+  function describe(node) {
+    var title = node.getAttribute('data-ix-label') || '';
+    var lines = String(node.getAttribute('data-ix-info') || '').split('\n').filter(Boolean);
+    var tid = node.getAttribute('data-tid'), sid = node.getAttribute('data-id');
+    if (node.hasAttribute('data-ix-node') || node.hasAttribute('data-ix-group')) {
+      if (sid !== null && S[sid]) lines.splice(1, 0, active.has(sid) ? 'active now' : 'inactive');
+    } else if (tid && T[tid]) {
+      var t = T[tid];
+      lines.unshift((t.source ? S[t.source].name : 'any state') + ' → ' + (t.targets.map(function (x) { return S[x].name; }).join(', ') || 'stays'));
+      lines.push(enabledTids().has(tid) ? 'enabled: click to fire' : 'not enabled now');
+    } else if (node.hasAttribute('data-ix-to')) {
+      var to = node.getAttribute('data-ix-to');
+      lines.unshift('enters ' + (S[to] ? S[to].name : to));
+    }
+    return { title: title, lines: lines };
+  }
+  var ix = UmlInteract.create({
+    main: main,
+    stage: stage,
+    toolbar: document.querySelector('header .toolbar'),
+    name: M.title || 'state-machine',
+    cats: cats,
+    catsTitle: 'States and events',
+    groupsTitle: 'Compound states',
+    maxFit: 1.5,
+    inset: function () { return (!card.hidden && main.getBoundingClientRect().width >= 760) ? 300 : 0; },
+    describe: describe,
+    svgText: svgText,
+    onEscape: function () { deselect(); },
+    // the exported page reopens on the same step of the simulation
+    save: function () { return { sim: snapshot(), log: log, selected: selected }; },
+    restore: function (extra) {
+      if (extra && extra.sim) {
+        log = extra.log || log;
+        restore(extra.sim);
+        render();
+        if (extra.selected !== null && extra.selected !== undefined && S[extra.selected]) select(extra.selected, true);
+        say('Restored: ' + leaves(active).map(pathName).join(', '));
+      }
+      label();
+    },
+  });
+  // a region's states reach its top-right corner: its fold sits after the region's name
+  svg.querySelectorAll('.sc-region > .ix-fold').forEach(function (fold) {
+    var name = fold.parentNode.querySelector('.sc-rname'), bb;
+    try { bb = name.getBBox(); } catch (err) { return; }
+    fold.setAttribute('transform', 'translate(' + (bb.x + bb.width + 6) + ',' + (bb.y - 1) + ') scale(.8)');
+  });
+  label();
+  function refit() { if (ix && ix.fitted) ix.fit(); }
 
   window.__statechart = {
     fire: function (event, guard) {
@@ -538,8 +523,10 @@
     finished: function () { return finished; },
     select: select,
     undo: function () { undoBtn.click(); },
-    reset: function () { resetBtn.click(); },
+    restart: function () { restartBtn.click(); },
+    reset: function () { restartBtn.click(); },
     log: function () { return log.map(function (s) { return { event: s.event, to: s.to, actions: s.actions, done: s.done }; }); },
     svgText: svgText,
+    ix: ix,
   };
 })();

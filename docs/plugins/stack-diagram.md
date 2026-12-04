@@ -41,6 +41,9 @@ unknown node 'dbb'; known: api, db`), so a model can fix its source in one retry
   nested groups; ungrouped nodes are never inside one.
 * Edges are orthogonal. The router tries a straight line, an elbow, then a detour lane around
   the outside and keeps the first route that does not cross another node.
+* Edge labels sit beside their line where they cover no node, group title, step badge,
+  other label or other line: the middle of the longest segment first, then other spots along
+  every segment, above or below (left or right) and further out.
 
 ## Icons
 
@@ -61,9 +64,27 @@ For any other logo, pass the node's `icon` as a base64 image data URI (SVG, PNG,
 under 1 MB). SVGs are checked and rejected if they contain scripts, event handlers or external
 references.
 
+## Interactions
+
+The HTML page has the shared [interactive controls](interactivity.md) in its toolbar, next to
+its own **Live** and theme buttons:
+
+| Control | What it does |
+| --- | --- |
+| **−** / **+**, readout, **Fit**, **Reset** | Zoom, fit the drawing (beside the detail panel when it is open), or fit and show everything |
+| Drag, wheel, pinch, `+` `-` `0` | Pan and zoom; a drag never counts as a click on a node |
+| **Show ▾** | Hide by group style (swatches in the skin's colours) and collapse or expand each group |
+| **±** on a group | Collapse it: nested groups, member nodes and their edges hide |
+| Hover | Lights up a node's or edge's connections; the tooltip shows role, tag and group trail |
+| Click a node | Focus it: unrelated items dim, a panel lists reach and links |
+| Shift+click | The shortest path from the focused node |
+| `Esc` | Closes menus and clears the focus |
+| **Screenshot**, **Export ▾** | PNG of the view; SVG, PNG or an interactive HTML file (keeps hidden groups, zoom, theme and Live) |
+| **Live**, theme | Animate the edges; switch light and dark |
+
 ## Themes and the viewer
 
-The HTML page has pan, zoom, fit and a light/dark toggle, with no network access, under a
-hash-based Content-Security-Policy and no inline style attributes. The static SVG uses literal
+The page has no network access and runs under a hash-based Content-Security-Policy, with
+no inline style attributes. The static SVG uses literal
 colours in the chosen theme, so it also previews as PNG on the server. In the MCP App viewer
 the theme picker re-renders the diagram: it writes `theme` into the source.

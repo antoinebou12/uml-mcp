@@ -16,6 +16,8 @@ from uml_mcp_plugin_stack_diagram.render import (
 )
 from uml_mcp_plugin_stack_diagram.spec import SpecError
 
+from mcp_core.plugins.interact import ix_attrs
+
 from .skin import NODE_H, NODE_W, ArchifySkin
 
 MAX_PARTICIPANTS = 12
@@ -139,20 +141,30 @@ def build(
     tone_of = {
         p.id: p.tone or CYCLE[i % len(CYCLE)] for i, p in enumerate(spec.participants)
     }
-    top = 0 if live else skin.header_height(spec)  # type: ignore[arg-type]
+    top = 0 if live else skin.header_height(spec)  # type: ignore
     body_top = NODE_H + 54
     height_body = body_top + len(spec.messages) * ROW + 40
     width = margin * 2 + NODE_W + (len(spec.participants) - 1) * LANE
     height = top + height_body
 
+    def person(p: base.Node) -> str:
+        """The page's hover/hide markup for a participant (its card and its lifeline)."""
+        info = "\n".join(line for line in (p.role, p.tag) if line)
+        return ix_attrs(node=p.id, label=p.name, info=info) if live else ""
+
     lifelines, cards, messages = [], [], []
     for p in spec.participants:
         cx = centres[p.id]
+        line = f'x1="{cx:.0f}" y1="{NODE_H}" x2="{cx:.0f}" y2="{height_body - 20}"'
         lifelines.append(
-            f'<line class="life" x1="{cx:.0f}" y1="{NODE_H}" x2="{cx:.0f}" y2="{height_body - 20}"/>'
+            # on the page a wide invisible twin makes the lifeline easy to hover
+            f'<g{person(p)}><line class="hit" {line}/><line class="life" {line}/></g>'
+            if live
+            else f'<line class="life" {line}/>'
         )
         rect = (cx - NODE_W / 2, 0.0, float(NODE_W), float(NODE_H))
-        cards.append(skin.node(Placed(p, rect, rect), tone_of[p.id]))
+        card = skin.node(Placed(p, rect, rect), tone_of[p.id])
+        cards.append(f"<g{person(p)}>{card}</g>" if live else card)
 
     tones: set[str] = set()
     for i, m in enumerate(spec.messages):
@@ -179,15 +191,26 @@ def build(
             if m.note
             else ""
         )
+        kind = "self" if m.source == m.target else "reply" if m.dashed else "call"
+        marks = hit = ""
+        if live:
+            marks = ix_attrs(
+                from_=m.source,
+                to=m.target,
+                cat=kind,
+                label=m.label or "Message",
+                info="\n".join(line for line in (f"message {i + 1}", m.note) if line),
+            )
+            hit = f'<path class="hit" d="{d}"/>'
         messages.append(
-            f'<g class="edge" data-from="{escape(m.source, quote=True)}" data-to="{escape(m.target, quote=True)}">'
-            f'{act}<path class="glow e-{tone}" d="{d}"/>'
+            f'<g class="edge" data-from="{escape(m.source, quote=True)}" data-to="{escape(m.target, quote=True)}"{marks}>'
+            f'{hit}{act}<path class="glow e-{tone}" d="{d}"/>'
             f'<path class="line e-{tone}{dash}" d="{d}" {marker}/>'
             f'<text class="elabel seq l-{tone}" x="{lx:.0f}" y="{ly}" text-anchor="{anchor}">'
             f"{escape(f'{i + 1}. {m.label}' if spec.autonumber else m.label)}</text>{note}</g>"
         )
 
-    chrome = skin.header(spec, width, theme) if top else ""  # type: ignore[arg-type]
+    chrome = skin.header(spec, width, theme) if top else ""  # type: ignore
     label = escape(spec.title, quote=True)
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.0f}" height="{height:.0f}" '
@@ -222,19 +245,28 @@ def build(
             {"from": m.source, "to": m.target, "label": m.label} for m in spec.messages
         ],
         "groups": [],
+        "cats": [
+            {"key": key, "label": name, "color": f"var(--{tone})"}
+            for key, name, tone in (
+                ("call", "Calls", "accent"),
+                ("reply", "Replies", "neutral"),
+                ("self", "Self messages", "purple"),
+            )
+        ],
+        "catsTitle": "Messages",
     }
     return svg, css, graph
 
 
 def render_static(spec: SeqSpec, skin: ArchifySkin) -> str:
-    svg, css, _ = build(spec, skin, theme=resolve_theme(spec), live=False)  # type: ignore[arg-type]
+    svg, css, _ = build(spec, skin, theme=resolve_theme(spec), live=False)  # type: ignore
     return svg.replace("<defs>", f"<style>{css}</style><defs>", 1)
 
 
 def page(spec: SeqSpec, skin: ArchifySkin) -> str:
     from uml_mcp_plugin_stack_diagram import html
 
-    theme = resolve_theme(spec)  # type: ignore[arg-type]
+    theme = resolve_theme(spec)  # type: ignore
     svg, css, graph = build(spec, skin, theme=theme, live=True)
     return html.shell(
         title=spec.title,

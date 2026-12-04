@@ -74,7 +74,16 @@ def test_vendored_d3_is_the_published_file() -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["common.js", "router.js", "bounds.js", "arch.js", "force.js", html.D3_FILE]
+    "name",
+    [
+        "common.js",
+        "router.js",
+        "bounds.js",
+        "arch.js",
+        "force.js",
+        "labels.js",
+        html.D3_FILE,
+    ],
 )
 def test_scripts_are_safe_to_inline(name: str) -> None:
     """A ``</script``, ``<script`` or ``<!--`` inside an inline script would end or confuse it."""
@@ -1844,3 +1853,218 @@ def test_force_nodes_get_icons_and_docs() -> None:
     )
     assert svg.count('class="f-icon"') == len(nodes)
     ET.fromstring(svg)
+
+
+# ------------------------------------------------------- force-graph link labels
+def _force_graph(seed: int, n: int, m: int, labelled: float) -> str:
+    rng = random.Random(seed)
+    nodes = [
+        {"id": f"n{i}", "label": f"Service {i}", "group": rng.choice("abc")}
+        for i in range(n)
+    ]
+    links, seen = [], set()
+    while len(links) < m:
+        a, b = rng.sample(range(n), 2)
+        if (a, b) in seen or (b, a) in seen:
+            continue
+        seen.add((a, b))
+        label = rng.choice(["calls", "reads", "publishes", "REST", "gRPC"])
+        links.append(
+            {
+                "source": f"n{a}",
+                "target": f"n{b}",
+                "label": label if rng.random() < labelled else "",
+            }
+        )
+    return json.dumps({"nodes": nodes, "links": links})
+
+
+def _label_problems(model: force.ForceModel) -> list[str]:
+    """Every label box that meets a node, a caption, another link or another label."""
+    nodes, links = force.label_inputs(model.nodes, model.links)
+    spots = force.place_link_labels(nodes, links)
+    boxes = []
+    for link, spot in zip(links, spots, strict=True):
+        if spot is None:
+            boxes.append(None)
+            continue
+        w, h = link["w"] + 2 * force.LABEL_PAD, force.LABEL_H
+        boxes.append((spot[0] - w / 2, spot[1] - h / 2, w, h))
+
+    def meet(a, b) -> bool:
+        return (
+            a[0] < b[0] + b[2]
+            and b[0] < a[0] + a[2]
+            and a[1] < b[1] + b[3]
+            and b[1] < a[1] + a[3]
+        )
+
+    problems = []
+    for i, box in enumerate(boxes):
+        if box is None:
+            continue
+        for k, n in enumerate(nodes):
+            qx = min(max(n["x"], box[0]), box[0] + box[2])
+            qy = min(max(n["y"], box[1]), box[1] + box[3])
+            if (qx - n["x"]) ** 2 + (qy - n["y"]) ** 2 < n["r"] ** 2:
+                problems.append(f"label {i} on node {k}")
+            if meet(box, force.caption_rect(n["x"], n["y"], n["r"], n["cw"])):
+                problems.append(f"label {i} on caption {k}")
+        for j, other in enumerate(boxes):
+            if j > i and other is not None and meet(box, other):
+                problems.append(f"label {i} on label {j}")
+        for j, link in enumerate(links):
+            a, b = nodes[link["a"]], nodes[link["b"]]
+            if j != i and force.segment_meets((a["x"], a["y"], b["x"], b["y"]), box):
+                problems.append(f"label {i} on link {j}")
+    return problems
+
+
+def test_force_link_labels_clear_nodes_captions_links_and_each_other() -> None:
+    graphs = [SAMPLES["d3_force"][0]] + [
+        _force_graph(seed, n, m, 0.6)
+        for seed, (n, m) in ((0, (6, 7)), (1, (10, 12)), (3, (18, 20)), (4, (8, 9)))
+    ]
+    for source in graphs:
+        model = force.build(spec.parse_force(source))
+        assert any(k["label"] for k in model.links)
+        assert _label_problems(model) == [], source
+
+
+def test_crowded_graphs_get_far_fewer_label_collisions_than_midpoints(
+    monkeypatch,
+) -> None:
+    """Dense random graphs may leave no clear spot; the search still removes most hits."""
+    models = [
+        force.build(spec.parse_force(_force_graph(seed, n, n + 2, 0.6)))
+        for seed in range(40)
+        for n in (6 + seed % 14,)
+    ]
+    placed = sum(len(_label_problems(m)) for m in models)
+    monkeypatch.setattr(force, "LABEL_BUDGET", 0)  # no search: every label mid-link
+    middle = sum(len(_label_problems(m)) for m in models)
+    assert middle > 40 and placed * 8 < middle, (placed, middle)
+
+
+def test_force_labels_in_the_svg_sit_where_the_placement_put_them() -> None:
+    source = SAMPLES["d3_force"][0]
+    parsed = spec.parse_force(source)
+    model = force.build(parsed)
+    spots = force.place_link_labels(*force.label_inputs(model.nodes, model.links))
+    svg = force.force_svg(model, parsed)
+    drawn = [
+        (float(x), float(y) - 3.5, text)
+        for x, y, text in re.findall(
+            r'<text class="t-llabel" x="([-\d.]+)" y="([-\d.]+)">([^<]*)</text>', svg
+        )
+    ]
+    expected = [
+        (spot[0], spot[1], link["label"])
+        for link, spot in zip(model.links, spots, strict=True)
+        if spot is not None
+    ]
+    assert len(drawn) == len(expected) == 3
+    for (x, y, text), (ex, ey, etext) in zip(drawn, expected, strict=True):
+        assert text == etext and x == pytest.approx(ex, abs=0.06)
+        assert y == pytest.approx(ey, abs=0.06)
+    # a label beside its link, not across its own line, when the middle is taken
+    assert all(0 <= spot[3] < len(force.LABEL_SIDES) for spot in spots if spot)
+
+
+def test_a_label_with_no_clear_spot_takes_the_least_crowded_one() -> None:
+    # two circles on top of the link's every spot: the label still gets one, the best
+    nodes = [
+        {"x": 0.0, "y": 0.0, "r": 10.0, "cw": 20.0},
+        {"x": 100.0, "y": 0.0, "r": 10.0, "cw": 20.0},
+        {"x": 50.0, "y": 0.0, "r": 60.0, "cw": 20.0},
+    ]
+    spots = force.place_link_labels(nodes, [{"a": 0, "b": 1, "w": 30.0}])
+    assert spots[0] is not None and spots[0][2] in range(len(force.LABEL_TS))
+
+
+def test_huge_graphs_keep_labels_at_the_middle() -> None:
+    nodes = [{"x": float(i * 30), "y": 0.0, "r": 8.0, "cw": 10.0} for i in range(400)]
+    links = [{"a": i, "b": i + 1, "w": 20.0} for i in range(399)]
+    spots = force.place_link_labels(nodes, links)
+    assert all(s is not None and s[2:] == (0, 0) for s in spots)
+    first = spots[0]
+    assert first is not None and first[:2] == (15.0, 0.0)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run labels.js")
+def test_javascript_force_label_placement_matches_python(tmp_path: Path) -> None:
+    cases = []
+    for seed in range(12):
+        model = force.build(
+            spec.parse_force(_force_graph(seed, 5 + seed, 6 + seed, 0.7))
+        )
+        nodes, links = force.label_inputs(model.nodes, model.links)
+        cases.append({"nodes": nodes, "links": links})
+    runner = tmp_path / "force-labels.js"
+    runner.write_text(
+        "const L = require(process.argv[2]);"
+        "const cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+        "process.stdout.write(JSON.stringify(cases.map(c => L.place(c.nodes, c.links))));",
+        encoding="utf-8",
+    )
+    done = subprocess.run(
+        ["node", str(runner), str(D3_SRC / "uml_mcp_plugin_d3/assets/labels.js")],
+        input=json.dumps(cases),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    for case, js in zip(cases, json.loads(done.stdout), strict=True):
+        py = force.place_link_labels(case["nodes"], case["links"])
+        assert [list(s) if s else None for s in py] == js, case
+
+
+def test_force_pages_mark_up_nodes_links_labels_and_legend() -> None:
+    text = (
+        D3Renderer().render("d3_force", SAMPLES["d3_force"][0], "html").content.decode()
+    )
+    assert 'data-ix-node="orders"' in text and 'data-ix-cat="backend"' in text
+    assert 'class="f-link" data-ix-from="orders" data-ix-to="queue"' in text
+    assert 'class="t-llabel" data-ix-from="orders" data-ix-to="queue"' in text
+    assert 'data-legend="backend"' in text
+    # the static picture stays free of the page's markup
+    svg = (
+        D3Renderer().render("d3_force", SAMPLES["d3_force"][0], "svg").content.decode()
+    )
+    assert "data-ix-" not in svg
+
+
+def test_architecture_pages_mark_up_containers_for_collapse() -> None:
+    text = page("d3_architecture")
+    assert (
+        'data-ix-group="private" data-ix-in="vpc" data-ix-label="Private subnets"'
+        in text
+    )
+    assert 'data-ix-node="orders" data-ix-cat="backend" data-ix-in="private"' in text
+    assert 'data-ix-from="orders" data-ix-to="db"' in text
+    svg = architecture_svg(
+        layout.build(
+            spec.parse_arch("d3_architecture", SAMPLES["d3_architecture"][0]),
+            "d3_architecture",
+            "LR",
+        ),
+        title=None,
+        theme="light",
+    )
+    assert "data-ix-" not in svg
+
+
+def test_interaction_features_name_the_shared_controls() -> None:
+    renderer = D3Renderer()
+    for dtype, entry in renderer.diagram_types.items():
+        features = set(entry.interaction_features)
+        assert {
+            "zoom",
+            "pan",
+            "fit",
+            "hide",
+            "hover",
+            "screenshot",
+            "export",
+        } <= features
+        assert ("collapse" in features) == (dtype != "d3_force")

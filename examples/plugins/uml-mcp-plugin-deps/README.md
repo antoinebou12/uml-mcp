@@ -19,7 +19,9 @@ project, drawn from the file you already have.
 * `html`: a standalone page (strict Content-Security-Policy, no network) with collapse and
   expand, search, kind filters, a detail card (version, requested range, licence, who
   depends on it, what it pulls in, the path from the project, Open documentation on PyPI
-  or npm), a force-graph view, light and dark themes, and SVG, PNG and HTML export.
+  or npm), a graph view with every edge (names placed clear of lines and dots), light and
+  dark themes, and the shared controls: zoom, Fit, Reset, Show (hide kinds), hover
+  details, Screenshot and SVG, PNG and interactive HTML export.
 
 Parsing uses the Python standard library only (`json`, `tomllib`) and never fetches
 anything. Graphs larger than `plugins.settings.deps.max_nodes` (default 300, at most 2000)

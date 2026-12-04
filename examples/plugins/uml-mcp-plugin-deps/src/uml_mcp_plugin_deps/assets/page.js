@@ -1,5 +1,7 @@
-/* Dependency graph page: tree and force views, collapse, search, kind filters, a detail
- * card with the path from the project, theme, and SVG/PNG/HTML export.
+/* Dependency graph page: tree and graph views, collapse, search, kind filters, a detail
+ * card with the path from the project, and the theme switch. Pan and zoom, hiding kinds,
+ * hover, the screenshot, the exports and the MCP App viewer bridge come from the shared
+ * UmlInteract helper inlined above this script.
  *
  * Text only ever goes in through textContent. No network: documentation links open via
  * the host (inside the MCP App viewer) or window.open.
@@ -10,6 +12,7 @@
   if (window.self !== window.top) doc.dataset.embedded = "1";
   const data = JSON.parse(document.getElementById("deps-data").textContent);
   const N = data.nodes, E = data.edges, ROOT = 0, NS = "http://www.w3.org/2000/svg";
+  const KINDS = ["runtime", "peer", "optional", "dev"];
   const main = document.querySelector("main"), svg = document.getElementById("canvas");
   const vp = document.getElementById("viewport"), card = document.getElementById("card");
   const search = document.getElementById("search"), found = document.getElementById("found");
@@ -29,6 +32,14 @@
 
   const state = { view: "tree", hidden: new Set(), collapsed: new Set(), selected: -1, matches: [] };
   if (N.length > 60) N.forEach((n, i) => { if (n.d >= 2 && kids[i].length) state.collapsed.add(i); });
+  // a page saved with Export > HTML reopens with its view, collapsed packages and filters
+  const saved = UmlInteract.saved;
+  if (saved && saved.v === 1) {
+    (saved.hidden || []).forEach((k) => { if (KINDS.includes(k)) state.hidden.add(k); });
+    const extra = saved.extra || {};
+    if (extra.view === "force") state.view = "force";
+    if (Array.isArray(extra.collapsed)) state.collapsed = new Set(extra.collapsed.filter((i) => i > 0 && i < N.length));
+  }
   const shown = (i) => i === ROOT || !state.hidden.has(N[i].kind);
 
   // ---- drawing helpers --------------------------------------------------------------
@@ -39,13 +50,14 @@
   const label = (i) => { const n = N[i]; return n.version ? `${n.name}@${n.version}` : (n.req ? `${n.name} ${n.req}` : n.name); };
   const short = (text, max) => text.length > max ? text.slice(0, max - 1) + "…" : text;
   const lic = (n) => short(n.license, 12);
+  const DUP_W = 22;  // room for the ×N mark inside the pill, never on the edges beside it
   const widths = new Map();
   const pillW = (i) => {
     if (!widths.has(i)) {
       const n = N[i];
       let w = (i === ROOT ? 22 : 30) + measure(short(label(i), 46), FONT);
       if (n.license) w += 16 + measure(lic(n), LIC_FONT);
-      widths.set(i, Math.ceil(Math.min(w, 380)));
+      widths.set(i, Math.ceil(Math.min(w, 380) + (dup(i) ? DUP_W : 0)));
     }
     return widths.get(i);
   };
@@ -59,12 +71,30 @@
   const nodeClass = (i) => ["node", i === ROOT ? "root" : "k-" + N[i].kind, dup(i) ? "dup" : ""].join(" ").trim();
   let nodeEls = new Map(), edgeEls = [], pos = new Map();
 
-  function nodeGroup(parent, i, x, y) {
+  function info(i, closed) {
+    const n = N[i], lines = [];
+    lines.push(n.version ? `version ${n.version}` : n.req ? `requested ${n.req}` : "version not pinned");
+    lines.push(i === ROOT ? "the project" : `${n.kind} dependency · ${n.d === 1 ? "direct" : "level " + n.d}`);
+    if (n.license) lines.push(`licence ${n.license}`);
+    lines.push(`depends on ${out[i].length} · required by ${inn[i].length}`);
+    if (dup(i)) lines.push(`${versions.get(n.name.toLowerCase()).length} versions in the tree`);
+    if (closed) lines.push(`${size[i]} packages folded below`);
+    return lines.join("\n");
+  }
+  function nodeGroup(parent, i, x, y, closed) {
     const n = N[i];
     const g = make("g", { class: nodeClass(i), transform: `translate(${x},${y})`, "data-i": i, tabindex: 0, role: "button",
-      "aria-label": `${label(i)}${i === ROOT ? ", project" : ", " + n.kind}` }, parent);
+      "aria-label": `${label(i)}${i === ROOT ? ", project" : ", " + n.kind}`,
+      "data-ix-node": String(i), "data-ix-label": label(i), "data-ix-info": info(i, closed) }, parent);
+    if (i !== ROOT) g.setAttribute("data-ix-cat", n.kind);
     nodeEls.set(i, g);
     return g;
+  }
+  function edgePath(parent, f, t, kind, d) {
+    const e = E[out[f].find((k2) => E[k2].t === t)];
+    const el = make("path", { class: "edge e-" + kind, d, "data-ix-from": String(f), "data-ix-to": String(t),
+      "data-ix-info": [e && e.r ? "requests " + e.r : "", kind + " dependency"].filter(Boolean).join("\n") }, parent);
+    edgeEls.push({ el, f, t });
   }
 
   // ---- tree view ----------------------------------------------------------------------
@@ -104,95 +134,65 @@
       pos.set(i, [x + w / 2, y]);
       if (i !== ROOT) {
         const p = n.p, x1 = L.x(p) + pillW(p) + 11, y1 = L.y(p), mid = (x1 + x) / 2;
-        const path = make("path", { class: "edge e-" + (kindOf.get(p + ">" + i) || n.kind), d: `M${x1},${y1} C${mid},${y1} ${mid},${y} ${x},${y}` }, edges);
-        edgeEls.push({ el: path, f: p, t: i });
+        edgePath(edges, p, i, kindOf.get(p + ">" + i) || n.kind, `M${x1},${y1} C${mid},${y1} ${mid},${y} ${x},${y}`);
       }
-      const g = nodeGroup(nodes, i, x, y - 11);
-      make("title", {}, g, `${label(i)}${n.license ? " · " + n.license : ""}`);
+      const all = kids[i].filter(shown), closed = all.length > 0 && !L.visibleKids(i).length;
+      const g = nodeGroup(nodes, i, x, y - 11, closed);
       make("rect", { class: "pill", width: w, height: 22, rx: 11 }, g);
       if (i !== ROOT) make("circle", { class: "dot", cx: 11, cy: 11, r: 4 }, g);
       make("text", { class: "name", x: i === ROOT ? 11 : 20, y: 15 }, g, short(label(i), 46));
+      let end = w;
       if (n.license) {
         const bw = 8 + measure(lic(n), LIC_FONT);
-        make("rect", { class: "badge", x: w - bw - 4, y: 4, width: bw, height: 14, rx: 7 }, g);
+        end = w - bw - 4;
+        make("rect", { class: "badge", x: end, y: 4, width: bw, height: 14, rx: 7 }, g);
         make("text", { class: "lic", x: w - bw, y: 14.5 }, g, lic(n));
       }
-      const all = kids[i].filter(shown);
+      if (dup(i)) make("text", { class: "dupmark", x: end - DUP_W + 3, y: 15 }, g, "×" + versions.get(n.name.toLowerCase()).length);
       if (all.length) {
-        const closed = !L.visibleKids(i).length;
-        const t = make("g", { class: "toggle", transform: `translate(${w + 11},11)`, "data-toggle": i }, g);
-        make("title", {}, t, closed ? `Expand (${size[i]} packages)` : "Collapse");
+        const t = make("g", { class: "toggle", transform: `translate(${w + 11},11)`, "data-toggle": i, role: "button",
+          "aria-label": closed ? `Expand ${label(i)} (${size[i]} packages)` : `Collapse ${label(i)}` }, g);
         make("circle", { r: 8 }, t);
         make("text", { y: 4 }, t, closed ? "+" : "−");
         if (closed) make("text", { class: "more", x: w + 23, y: 15 }, g, String(size[i]));
       }
-      if (dup(i)) make("text", { class: "dupmark", x: w + (all.length ? 22 : 4), y: all.length ? -2 : 15 }, g, "×" + versions.get(n.name.toLowerCase()).length);
     });
   }
 
-  // ---- force view ---------------------------------------------------------------------
-  const forceCache = new Map();
-  function forceLayout() {
-    const key = [...state.hidden].sort().join(",");
-    if (forceCache.has(key)) return forceCache.get(key);
-    const vis = N.map((_, i) => i).filter(shown), idx = new Map(vis.map((i, k) => [i, k]));
-    const links = E.filter((e) => idx.has(e.f) && idx.has(e.t)).map((e) => [idx.get(e.f), idx.get(e.t)]);
-    const n = vis.length, x = new Float64Array(n), y = new Float64Array(n);
-    const dx = new Float64Array(n), dy = new Float64Array(n), per = {}, seen = {};
-    vis.forEach((i) => { per[N[i].d] = (per[N[i].d] || 0) + 1; });
-    vis.forEach((i, k) => {
-      const d = N[i].d, c = (seen[d] = (seen[d] || 0) + 1), a = (c / per[d]) * Math.PI * 2 + d * 0.7;
-      x[k] = Math.cos(a) * d * 110; y[k] = Math.sin(a) * d * 110;
-    });
-    const iters = Math.max(25, Math.min(300, Math.floor(3e7 / (n * n + 1))));
-    for (let it = 0; it < iters; it++) {
-      const alpha = 1 - it / iters;
-      dx.fill(0); dy.fill(0);
-      for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
-        const ex = x[a] - x[b], ey = y[a] - y[b], d2 = ex * ex + ey * ey + 0.01;
-        if (d2 > 360000) continue;
-        const f = 2400 / d2;
-        dx[a] += ex * f; dy[a] += ey * f; dx[b] -= ex * f; dy[b] -= ey * f;
-      }
-      for (const [a, b] of links) {
-        const ex = x[b] - x[a], ey = y[b] - y[a], d = Math.sqrt(ex * ex + ey * ey) || 1, f = (d - 70) / d * 0.25;
-        dx[a] += ex * f; dy[a] += ey * f; dx[b] -= ex * f; dy[b] -= ey * f;
-      }
-      const cap = 4 + 40 * alpha;
-      for (let k = 1; k < n; k++) {
-        dx[k] -= x[k] * 0.01; dy[k] -= y[k] * 0.01;
-        const m = Math.sqrt(dx[k] * dx[k] + dy[k] * dy[k]) || 1, s = Math.min(m, cap) / m;
-        x[k] += dx[k] * s; y[k] += dy[k] * s;
-      }
-    }
-    const result = { vis, links, at: new Map(vis.map((i, k) => [i, [x[k], y[k]]])) };
-    forceCache.set(key, result);
-    return result;
-  }
-
-  function drawForce() {
-    const F = forceLayout();
+  // ---- graph view ---------------------------------------------------------------------
+  // Positions and name placement come from the server (layout.graph_view): rings by level,
+  // every name at a spot clear of other names, dots and lines. Hiding a kind only removes
+  // items, so what is left never overlaps either.
+  function drawGraph() {
     const edges = make("g", { class: "edges" }, vp), nodes = make("g", { class: "nodes" }, vp);
     E.forEach((e) => {
-      const a = F.at.get(e.f), b = F.at.get(e.t);
-      if (!a || !b) return;
-      edgeEls.push({ el: make("path", { class: "edge e-" + e.k, d: `M${a[0]},${a[1]} L${b[0]},${b[1]}` }, edges), f: e.f, t: e.t });
+      if (!shown(e.f) || !shown(e.t)) return;
+      const a = N[e.f], b = N[e.t];
+      edgePath(edges, e.f, e.t, e.k, `M${a.gx},${a.gy} L${b.gx},${b.gy}`);
     });
-    F.vis.forEach((i) => {
-      const [x, y] = F.at.get(i), r = i === ROOT ? 13 : 5 + Math.min(7, Math.sqrt(inn[i].length) * 2);
-      pos.set(i, [x, y]);
-      const g = nodeGroup(nodes, i, x, y);
-      make("title", {}, g, label(i));
-      make("circle", { class: "fdot", r }, g);
-      make("text", { class: "flabel", x: r + 4, y: 4 }, g, short(N[i].name, 28));
+    N.forEach((n, i) => {
+      if (!shown(i)) return;
+      pos.set(i, [n.gx, n.gy]);
+      const g = nodeGroup(nodes, i, n.gx, n.gy, false);
+      if (i === ROOT) {
+        make("rect", { class: "pill", x: -n.gw / 2, y: -11, width: n.gw, height: 22, rx: 11 }, g);
+        make("text", { class: "name", x: 0, y: 4, "text-anchor": "middle" }, g, short(label(i), 46));
+        return;
+      }
+      make("circle", { class: "fdot", r: n.gr }, g);
+      if (n.la) make("text", { class: "flabel", x: n.lx - n.gx, y: n.ly - n.gy, "text-anchor": n.la }, g, short(n.name, 28));
     });
   }
 
   // ---- render, highlight ------------------------------------------------------------
+  let box = { x: 0, y: 0, w: 1, h: 1 }, cur = { k: 1, x: 0, y: 0 };
   function draw() {
     vp.replaceChildren(); nodeEls = new Map(); edgeEls = []; pos = new Map();
-    if (state.view === "tree") drawTree(); else drawForce();
+    if (state.view === "tree") drawTree(); else drawGraph();
+    const b = vp.getBBox();
+    box = { x: b.x, y: b.y, w: Math.max(1, b.width), h: Math.max(1, b.height) };
     paint();
+    if (window.__ix) window.__ix.refresh();
   }
   function paint() {
     const path = state.selected >= 0 ? new Set(pathTo(state.selected)) : null;
@@ -210,69 +210,41 @@
     });
   }
 
-  // ---- zoom and pan -------------------------------------------------------------------
-  let k = 1, tx = 0, ty = 0;
-  const zoomval = $("zoomval");
-  const apply = () => { vp.setAttribute("transform", `translate(${tx},${ty}) scale(${k})`); zoomval.textContent = Math.round(k * 100) + "%"; };
+  // ---- zoom and pan (the helper drives the transform) ---------------------------------
   const area = () => {
     const r = main.getBoundingClientRect();
     const side = !card.hidden && r.width >= 720 ? card.offsetWidth + 24 : 0;
     const below = !card.hidden && r.width < 720 ? card.offsetHeight + 8 : 0;
     return { w: Math.max(120, r.width - side), h: Math.max(120, r.height - below) };
   };
+  const toScreen = (p, k, x, y) => [(p[0] - box.x) * k + x, (p[1] - box.y) * k + y];
   function fit(floor) {
-    const b = vp.getBBox(), { w, h } = area(), pad = 20;
-    k = Math.min((w - pad * 2) / Math.max(b.width, 1), (h - pad * 2) / Math.max(b.height, 1), 1.5);
-    if (floor && k < floor) {
-      // too big to read when fitted: show it at a readable scale, the project on the left
-      k = floor;
-      const [rx, ry] = pos.get(ROOT) || [0, 0];
-      tx = state.view === "tree" ? pad - b.x * k : w / 2 - rx * k;
-      ty = h / 2 - ry * k;
-    } else {
-      tx = (w - b.width * k) / 2 - b.x * k; ty = (h - b.height * k) / 2 - b.y * k;
-    }
-    apply();
-  }
-  function zoom(f, cx, cy) {
-    const r = main.getBoundingClientRect();
-    cx = cx ?? r.width / 2; cy = cy ?? r.height / 2;
-    const nk = Math.max(0.03, Math.min(6, k * f));
-    tx = cx - ((cx - tx) / k) * nk; ty = cy - ((cy - ty) / k) * nk; k = nk; apply();
+    ix.fit();
+    if (!floor || ix.scale >= floor) return;
+    // too big to read when fitted: show it at a readable scale, the project on the left
+    const { w, h } = area(), pad = 20, [rx, ry] = pos.get(ROOT) || [0, 0];
+    const k = floor, x = state.view === "tree" ? pad : w / 2 - (rx - box.x) * k;
+    ix.setView({ k, x, y: h / 2 - (ry - box.y) * k });
   }
   function reveal(i, closer) {
     const p = pos.get(i); if (!p) return;
+    let { k, x, y } = cur;
     const zoomIn = closer && k < 0.55;
     if (zoomIn) k = 0.85;
     // centre the package when zoomed in for it, or when it is off screen or under the card
-    const { w, h } = area(), sx = p[0] * k + tx, sy = p[1] * k + ty;
-    if (zoomIn || sx < 20 || sx > w - 20 || sy < 20 || sy > h - 20) { tx = w / 2 - p[0] * k; ty = h / 2 - p[1] * k; }
-    apply();
+    const { w, h } = area(), [sx, sy] = toScreen(p, k, x, y);
+    if (zoomIn || sx < 20 || sx > w - 20 || sy < 20 || sy > h - 20) { x = w / 2 - (p[0] - box.x) * k; y = h / 2 - (p[1] - box.y) * k; }
+    if (k !== cur.k || x !== cur.x || y !== cur.y) ix.setView({ k, x, y });
   }
 
-  let drag = null, moved = 0;
-  svg.addEventListener("pointerdown", (e) => { if (e.button === 0) { drag = [e.clientX, e.clientY]; moved = 0; } });
-  window.addEventListener("pointermove", (e) => {
-    if (!drag) return;
-    const dx = e.clientX - drag[0], dy = e.clientY - drag[1];
-    moved += Math.abs(dx) + Math.abs(dy); drag = [e.clientX, e.clientY];
-    if (moved > 4) { main.classList.add("panning"); tx += dx; ty += dy; apply(); }
-  });
-  window.addEventListener("pointerup", (e) => {
-    if (!drag) return;
-    const click = moved <= 4; drag = null; main.classList.remove("panning");
-    if (!click) return;
+  // clicks: the helper swallows the click that ends a drag
+  svg.addEventListener("click", (e) => {
     const t = e.target instanceof Element ? e.target : null;
     const toggle = t && t.closest("[data-toggle]"), node = t && t.closest("[data-i]");
     if (toggle) flip(+toggle.getAttribute("data-toggle"));
     else if (node) select(+node.getAttribute("data-i"));
     else clear();
   });
-  svg.addEventListener("wheel", (e) => {
-    e.preventDefault();
-    const r = main.getBoundingClientRect();
-    zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
-  }, { passive: false });
   svg.addEventListener("keydown", (e) => {
     const node = e.target instanceof Element && e.target.closest("[data-i]");
     if (!node) return;
@@ -292,11 +264,9 @@
   }
   function select(i, opts) {
     if (i < 0 || i >= N.length) return;
-    let redraw = state.view === "tree" && ancestors(i).some((a) => state.collapsed.has(a));
+    [i, ...ancestors(i)].forEach((a) => { if (a !== ROOT && state.hidden.has(N[a].kind)) ix.setCat(N[a].kind, true); });
+    const redraw = state.view === "tree" && ancestors(i).some((a) => state.collapsed.has(a));
     ancestors(i).forEach((a) => state.collapsed.delete(a));
-    [i, ...ancestors(i)].forEach((a) => {
-      if (a !== ROOT && state.hidden.has(N[a].kind)) { state.hidden.delete(N[a].kind); syncKinds(); redraw = true; }
-    });
     state.selected = i;
     if (redraw) draw(); else paint();
     showCard(i);
@@ -309,9 +279,9 @@
   // ---- detail card ------------------------------------------------------------------
   const div = (cls, text) => { const d = document.createElement("div"); if (cls) d.className = cls; if (text !== undefined) d.textContent = text; return d; };
   function linkList(title, items) {
-    const box = document.createDocumentFragment();
-    if (!items.length) return box;
-    box.append(div("h", `${title} · ${items.length}`));
+    const frag = document.createDocumentFragment();
+    if (!items.length) return frag;
+    frag.append(div("h", `${title} · ${items.length}`));
     const list = div("list");
     items.slice(0, 60).forEach(([j, via]) => {
       const b = document.createElement("button"); b.type = "button"; b.textContent = label(j);
@@ -320,14 +290,14 @@
       list.append(b);
     });
     if (items.length > 60) list.append(div("more", `and ${items.length - 60} more`));
-    box.append(list);
-    return box;
+    frag.append(list);
+    return frag;
   }
   function openLink(url) {
     if (!/^https:\/\/[^\s"'<>]+$/.test(url || "")) return;
     if (window.parent !== window) {
       window.parent.postMessage({ type: "uml-mcp/open-link", url }, "*");
-      if (hostBridge) return;
+      if (UmlInteract.bridged) return;
     }
     window.open(url, "_blank", "noopener,noreferrer");
   }
@@ -377,14 +347,6 @@
   });
 
   // ---- toolbar ----------------------------------------------------------------------
-  const kindButtons = [...document.querySelectorAll("[data-kind]")];
-  function syncKinds() { kindButtons.forEach((b) => b.setAttribute("aria-pressed", String(!state.hidden.has(b.dataset.kind)))); }
-  kindButtons.forEach((b) => b.addEventListener("click", () => {
-    const kind = b.dataset.kind;
-    if (state.hidden.has(kind)) state.hidden.delete(kind); else state.hidden.add(kind);
-    if (state.selected >= 0 && !pathTo(state.selected).every(shown)) clear();
-    syncKinds(); draw();
-  }));
   function setView(view) {
     state.view = view;
     ["tree", "graph"].forEach((v) => $("view-" + v).setAttribute("aria-pressed", String(v === (view === "tree" ? "tree" : "graph"))));
@@ -398,9 +360,6 @@
     N.forEach((n, i) => { if (n.d >= 1 && kids[i].length) state.collapsed.add(i); });
     draw(); fit(0.75);
   });
-  $("fit").addEventListener("click", () => fit(0));
-  $("zin").addEventListener("click", () => zoom(1.25));
-  $("zout").addEventListener("click", () => zoom(1 / 1.25));
   const themeBtn = $("theme");
   const syncTheme = () => { themeBtn.setAttribute("aria-label", doc.dataset.theme === "dark" ? "Switch to light theme" : "Switch to dark theme"); };
   themeBtn.addEventListener("click", () => { doc.dataset.theme = doc.dataset.theme === "dark" ? "light" : "dark"; syncTheme(); });
@@ -410,84 +369,72 @@
   });
 
   // ---- export -----------------------------------------------------------------------
-  let hostBridge = false;
-  const fileName = (ext) => (data.title.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "dependencies") + "." + ext;
-  function download(content, type, name) {
-    const blob = content instanceof Blob ? content : new Blob([content], { type });
-    if (hostBridge) {
-      const reader = new FileReader();
-      reader.onload = () => window.parent.postMessage({ type: "uml-mcp/plugin-download", filename: name, mime_type: type, blob: String(reader.result).split(",")[1] }, "*");
-      reader.readAsDataURL(blob);
-      return;
-    }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = name;
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
-  function svgExport() {
-    const b = vp.getBBox(), pad = 24, head = 44;
-    const box = [b.x - pad, b.y - pad - head, b.width + pad * 2, b.height + pad * 2 + head].map((v) => Math.round(v));
+  // A standalone SVG with the theme's own stylesheet: the whole drawing (title on top), or
+  // the current view as on screen. Hidden kinds and the helper's controls are left out.
+  function svgExport(current) {
+    const pad = 24, head = current ? 0 : 44;
+    const frame = current ? [0, 0, svg.clientWidth, svg.clientHeight]
+      : [box.x - pad, box.y - pad - head, box.w + pad * 2, box.h + pad * 2 + head].map((v) => Math.round(v));
     const clone = svg.cloneNode(true);
     clone.removeAttribute("id"); clone.setAttribute("xmlns", NS); clone.setAttribute("role", "img");
-    clone.setAttribute("viewBox", box.join(" ")); clone.setAttribute("width", box[2]); clone.setAttribute("height", box[3]);
+    clone.setAttribute("viewBox", frame.join(" ")); clone.setAttribute("width", frame[2]); clone.setAttribute("height", frame[3]);
     clone.setAttribute("class", "deps-svg " + doc.dataset.theme);
-    const view = clone.querySelector("#viewport"); view.removeAttribute("transform"); view.removeAttribute("id");
-    clone.querySelectorAll(".dim,.sel,.path,.match").forEach((e) => e.classList.remove("dim", "sel", "path", "match"));
+    const view = clone.querySelector("#viewport"); view.removeAttribute("id");
+    if (!current) view.removeAttribute("transform");
+    clone.querySelectorAll(".ix-hidden,.ix-ui").forEach((e) => e.remove());
+    clone.querySelectorAll(".dim,.sel,.path,.match,.ix-rel,.ix-hover").forEach((e) => e.classList.remove("dim", "sel", "path", "match", "ix-rel", "ix-hover"));
     clone.querySelectorAll("[tabindex]").forEach((e) => { e.removeAttribute("tabindex"); e.removeAttribute("role"); });
     const style = make("style", {}, null, data.css[doc.dataset.theme]);
-    const bg = make("rect", { class: "bg", x: box[0], y: box[1], width: box[2], height: box[3] });
-    const title = make("text", { class: "title", x: box[0] + pad, y: box[1] + 32 }, null, data.title);
-    clone.prepend(style, bg, title);
-    return { text: new XMLSerializer().serializeToString(clone), w: box[2], h: box[3] };
-  }
-  function pngExport() {
-    const s = svgExport(), scale = Math.min(2, 8192 / Math.max(s.w, s.h));
-    const img = new Image(), url = URL.createObjectURL(new Blob([s.text], { type: "image/svg+xml" }));
-    img.onload = () => {
-      const c = document.createElement("canvas");
-      c.width = Math.max(1, Math.round(s.w * scale)); c.height = Math.max(1, Math.round(s.h * scale));
-      const g = c.getContext("2d"); g.scale(scale, scale); g.drawImage(img, 0, 0, s.w, s.h);
-      URL.revokeObjectURL(url);
-      c.toBlob((blob) => { if (blob) download(blob, "image/png", fileName("png")); }, "image/png");
-    };
-    img.src = url;
-  }
-  function htmlExport() {
-    const clone = doc.cloneNode(true);
-    clone.removeAttribute("data-embedded");
-    clone.querySelector("#viewport").replaceChildren();
-    clone.querySelector("#card").hidden = true;
-    return "<!doctype html>\n" + clone.outerHTML;
-  }
-  const menu = $("export-menu"), exportBtn = $("export");
-  const closeMenu = () => { menu.hidden = true; exportBtn.setAttribute("aria-expanded", "false"); };
-  exportBtn.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; exportBtn.setAttribute("aria-expanded", String(!menu.hidden)); });
-  document.addEventListener("click", (e) => { if (!menu.contains(e.target)) closeMenu(); });
-  $("save-svg").addEventListener("click", () => { closeMenu(); download(svgExport().text, "image/svg+xml", fileName("svg")); });
-  $("save-png").addEventListener("click", () => { closeMenu(); pngExport(); });
-  $("save-html").addEventListener("click", () => { closeMenu(); download(htmlExport(), "text/html", fileName("html")); });
-  if (window.parent !== window) {
-    window.addEventListener("message", (event) => {
-      if (event.source !== window.parent || !event.data) return;
-      if (event.data.type === "uml-mcp/plugin-bridge-ready") { hostBridge = true; return; }
-      if (event.data.type !== "uml-mcp/plugin-export") return;
-      const id = { svg: "save-svg", png: "save-png", html: "save-html" }[event.data.format];
-      if (id) $(id).click();
-    });
-    window.parent.postMessage({ type: "uml-mcp/plugin-ready", exports: ["svg", "png", "html"] }, "*");
+    const bg = make("rect", { class: "bg", x: frame[0], y: frame[1], width: frame[2], height: frame[3] });
+    clone.prepend(style, bg);
+    if (!current) clone.insertBefore(make("text", { class: "title", x: frame[0] + pad, y: frame[1] + 32 }, null, data.title), bg.nextSibling);
+    return { text: new XMLSerializer().serializeToString(clone), w: frame[2], h: frame[3] };
   }
 
   // ---- start ------------------------------------------------------------------------
   if (doc.dataset.theme === "auto") doc.dataset.theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  syncTheme(); syncKinds();
-  doc.dataset.view = "tree";
-  draw(); fit(0.75);
-  let resizeTimer = 0;
-  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => fit(state.view === "tree" ? 0.75 : 0.35), 120); });
+  doc.dataset.view = state.view;
+  ["tree", "graph"].forEach((v) => $("view-" + v).setAttribute("aria-pressed", String(v === (state.view === "tree" ? "tree" : "graph"))));
+  draw();
+  let ready = false;
+  const ix = UmlInteract.create({
+    main, scope: main, content: () => svg, toolbar: document.querySelector(".toolbar"), name: data.title,
+    size: () => [box.w, box.h], padding: 20, maxFit: 1.5, minZoom: 0.03, maxZoom: 6,
+    inset: () => (!card.hidden && main.getBoundingClientRect().width >= 720 ? card.offsetWidth + 24 : 0),
+    transform: (k, x, y) => { cur = { k, x, y }; vp.setAttribute("transform", `translate(${x - box.x * k},${y - box.y * k}) scale(${k})`); },
+    noPan: "#card,.legend,.notice",
+    cats: KINDS.map((k) => ({ key: k, label: k, color: `var(--${k})` })), catsTitle: "Kinds",
+    svgText: () => svgExport(false).text,
+    viewSvgText: () => svgExport(true).text,
+    onChange: (s) => {
+      if (!ready) return;
+      const next = new Set(s.hidden);
+      if (next.size === state.hidden.size && [...next].every((k) => state.hidden.has(k))) return;
+      state.hidden = next;
+      if (state.selected >= 0 && !pathTo(state.selected).every(shown)) clear();
+      draw();
+    },
+    // dependencies and dependents light up too, also those the tree draws no line to
+    onHover: (el) => {
+      if (!el.hasAttribute("data-ix-node")) return;
+      const i = +el.getAttribute("data-ix-node");
+      out[i].concat(inn[i]).forEach((k2) => {
+        const j = E[k2].f === i ? E[k2].t : E[k2].f, g = nodeEls.get(j);
+        if (g) g.classList.add("ix-rel");
+      });
+    },
+    save: () => ({ view: state.view, collapsed: [...state.collapsed] }),
+    onReset: () => { if (state.selected >= 0) clear(); },
+  });
+  ready = true;
+  document.querySelectorAll("button[data-kind]").forEach((b) => ix.bindLegend(b, b.dataset.kind));
+  document.querySelectorAll(".legend [data-legend]").forEach((s) => ix.bindLegend(s, s.dataset.legend));
+  syncTheme();
+  if (!(saved && saved.view)) fit(state.view === "tree" ? 0.75 : 0.35);
   window.__deps = {
-    state, select, clear, flip, setView, fit, svgExport, htmlExport,
-    get scale() { return k; }, index: (id) => N.findIndex((n) => n.id === id),
+    state, select, clear, flip, setView, fit, svgExport, ix,
+    htmlExport: () => ix.htmlText(),
+    get scale() { return ix.scale; }, index: (id) => N.findIndex((n) => n.id === id),
     visible: () => [...nodeEls.keys()].map((i) => N[i].id),
   };
 })();

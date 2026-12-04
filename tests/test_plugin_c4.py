@@ -424,6 +424,45 @@ def test_html_csp_allows_exactly_its_own_script_and_style():
     assert "cdn" not in html.lower()
 
 
+def test_page_marks_up_views_for_the_shared_controls():
+    from mcp_core.plugins.interact import INTERACT_JS
+
+    html = render(EXAMPLE, "html")
+    script = found(r"<script>(.*?)</script>", html)
+    assert script.startswith(INTERACT_JS)  # the helper is inside the hashed script
+    assert html.rstrip().endswith("</script></body></html>")  # the script ends the body
+    assert (
+        'data-ix-node="api" data-ix-cat="container" data-ix-label="API Application"'
+        in html
+    )
+    assert 'data-ix-node="db" data-ix-cat="container-db"' in html
+    assert 'data-ix-node="mainframe" data-ix-cat="system-ext"' in html
+    assert 'data-ix-group="banking" data-ix-label="Internet Banking System"' in html
+    assert 'data-ix-in="banking"' in html and 'data-ix-in="api"' in html
+    assert 'data-ix-from="spa" data-ix-to="api" data-ix-cat="rel-sync"' in html
+    assert 'data-ix-cat="rel-async"' in html
+    assert '<g class="key" data-key="container-db">' in html
+    data = json.loads(found(r'id="model">(.*?)</script>', html))
+    assert {"key": "rel-async", "label": "Asynchronous", "color": "#6b7685"} in data[
+        "cats"
+    ]
+    # the static picture keeps clean markup
+    svg = render(EXAMPLE, "svg")
+    assert "data-ix" not in svg and "data-key" not in svg
+    features = C4Renderer().diagram_types["c4_model"].interaction_features
+    for word in (
+        "zoom",
+        "pan",
+        "fit",
+        "hide",
+        "collapse",
+        "hover",
+        "screenshot",
+        "export",
+    ):
+        assert word in features
+
+
 def test_page_carries_every_view_in_both_flows_and_docs_links():
     html = render(EXAMPLE, "html")
     views = re.findall(
@@ -634,31 +673,243 @@ def test_docs_links_go_through_the_host_when_embedded(browser):
 
 def test_pan_zoom_fit_theme_and_export(browser):
     page, errors = open_page(browser, render(EXAMPLE, "html"), 1000, 700)
-    full = page.evaluate("window.__c4.box()")
-    page.click("#zin")
-    assert page.evaluate("window.__c4.box()")[2] < full[2]
+    fitted = page.evaluate("window.__c4.box()")
+    for gone in ("#zin", "#zout", "#fit", "details.menu", "#export-svg"):
+        assert page.locator(gone).count() == 0  # the shared controls replace them
+    page.click("#ix-zin")
+    assert page.evaluate("window.__c4.box()")[2] < fitted[2]
+    assert page.inner_text("#ix-zoomval").endswith("%")
+    page.keyboard.press("0")
+    assert page.evaluate("window.__c4.box()") == pytest.approx(fitted, abs=0.2)
+    page.keyboard.press("+")
+    page.keyboard.press("-")
+    page.keyboard.press("-")
+    assert page.evaluate("window.__c4.box()")[2] > fitted[2]
     box = page.locator("main").bounding_box()
+    before = page.evaluate("window.__c4.box()")
     page.mouse.move(box["x"] + 40, box["y"] + 40)
     page.mouse.down()
     page.mouse.move(box["x"] + 140, box["y"] + 90, steps=5)
     page.mouse.up()
     assert page.evaluate("window.__c4.view") == "context"  # a drag is not a click
-    page.click("#fit")
-    assert page.evaluate("window.__c4.box()") == full
+    assert page.evaluate("window.__c4.box()")[0] < before[0]
+    page.click("#ix-fit")
+    assert page.evaluate("window.__c4.box()") == pytest.approx(fitted, abs=0.2)
+    assert page.evaluate("__ix.fitted")
     page.click("#theme")
     assert page.evaluate("document.documentElement.className") == "light"
     exported = page.evaluate("window.__c4.svgText()")
     root = ET.fromstring(exported)
     assert root.get("class") == "c4 light" and root.find(SVG + "style") is not None
-    assert 'class="badge"' not in exported and "tabindex" not in exported
-    with page.expect_download() as info:
-        page.click("details.menu summary")
-        page.click("#export-html")
-    assert info.value.suggested_filename.endswith(".html")
-    with page.expect_download() as info:
-        page.click("details.menu summary")
-        page.click("#export-png")
-    assert info.value.suggested_filename.endswith(".png")
+    for leftover in ('class="badge"', "tabindex", "data-ix", "ix-fold", "var(--"):
+        assert leftover not in exported
+    downloads = {}
+    for control, menu in (
+        ("#ix-shot", None),
+        ("#ix-svg", "#ix-export summary"),
+        ("#ix-png", "#ix-export summary"),
+        ("#ix-html", "#ix-export summary"),
+    ):
+        with page.expect_download() as info:
+            if menu:
+                page.click(menu)
+            page.click(control)
+        downloads[info.value.suggested_filename] = Path(info.value.path()).read_bytes()
+    assert set(downloads) == {
+        "Internet-banking-system-view.png",
+        "Internet-banking-system.svg",
+        "Internet-banking-system.png",
+        "Internet-banking-system.html",
+    }
+    assert downloads["Internet-banking-system-view.png"][:8] == b"\x89PNG\r\n\x1a\n"
+    assert downloads["Internet-banking-system.png"][:8] == b"\x89PNG\r\n\x1a\n"
+    assert ET.fromstring(downloads["Internet-banking-system.svg"]).tag == SVG + "svg"
+    assert b'id="ix-state"' in downloads["Internet-banking-system.html"]
+    # the screenshot is the view on screen: the size of the frame, not of the drawing
+    view = page.evaluate("__ix.viewSvgText()")
+    width = float(found(r'<svg[^>]* width="([\d.]+)"', view))
+    assert width == pytest.approx(box["width"], abs=2)
+    assert not errors
+    page.close()
+
+
+def legend_key(page, key: str):
+    return page.locator(f'svg.view.on .legend .key[data-key="{key}"]')
+
+
+def hidden(page, selector: str) -> bool:
+    return "ix-hidden" in (page.get_attribute(selector, "class") or "")
+
+
+def test_legend_entries_hide_kinds_of_element(browser):
+    page, errors = open_page(browser, render(EXAMPLE, "html"), 1200, 800)
+    page.evaluate("window.__c4.go('container:banking')")
+    page.wait_for_timeout(450)
+    db = 'svg.view.on [data-ix-node="db"]'
+    legend_key(page, "container-db").click()
+    assert legend_key(page, "container-db").get_attribute("aria-pressed") == "false"
+    assert hidden(page, db)
+    assert hidden(page, 'svg.view.on .rel[data-from="api"][data-to="db"]')
+    assert not hidden(page, 'svg.view.on [data-ix-node="api"]')
+    assert page.evaluate("window.__c4.view") == "container:banking"  # no drill-down
+    assert "1 off" in page.inner_text("#ix-show summary")
+    assert 'data-id="db"' not in page.evaluate("window.__c4.svgText()")
+    # the Show menu lists the kinds on screen and agrees with the legend
+    page.click("#ix-show summary")
+    item = page.locator('#ix-show button[data-ix-key="container-db"]')
+    assert (
+        item.get_attribute("aria-pressed") == "false"
+        and "Database" in item.inner_text()
+    )
+    assert page.locator('#ix-show button[data-ix-key="component"]').count() == 0
+    # line styles toggle too
+    page.click('#ix-show button[data-ix-key="rel-async"]')
+    assert hidden(page, 'svg.view.on .rel[data-from="api"][data-to="events"]')
+    page.click("#ix-showall")
+    assert not hidden(page, db)
+    # a hidden kind stays hidden on the next level down
+    legend_key(page, "container-db").click()
+    page.click('svg.view.on .el[data-id="api"]')
+    wait_view(page, "component:api")
+    page.wait_for_timeout(450)
+    assert hidden(page, 'svg.view.on [data-ix-node="db"]')
+    assert legend_key(page, "component").get_attribute("aria-pressed") == "true"
+    assert not errors
+    page.close()
+
+
+def test_boundary_collapses_and_expands(browser):
+    page, errors = open_page(browser, render(EXAMPLE, "html"), 1200, 800)
+    page.click('svg.view.on .el[data-id="banking"]')
+    wait_view(page, "container:banking")
+    page.wait_for_timeout(450)
+    fold = page.locator('svg.view.on .boundary > .ix-fold[data-ix-fold="banking"]')
+    assert fold.count() == 1 and fold.get_attribute("aria-expanded") == "true"
+    # the button stays clickable on screen when the view is zoomed out
+    size = fold.bounding_box()
+    assert size and size["width"] >= 20
+    fold.click()
+    assert fold.locator("text").text_content() == "+6"
+    for inside in ("web", "spa", "api", "events", "mailer", "db"):
+        assert hidden(page, f'svg.view.on [data-ix-node="{inside}"]')
+    assert not hidden(page, 'svg.view.on [data-ix-node="customer"]')
+    assert hidden(page, 'svg.view.on .rel[data-from="customer"][data-to="web"]')
+    assert not hidden(page, 'svg.view.on [data-ix-group="banking"]')
+    assert page.evaluate("window.__c4.view") == "container:banking"
+    page.click("#ix-show summary")
+    row = page.locator('#ix-show button[data-ix-fold="banking"]')
+    assert "Internet Banking System" in row.inner_text()
+    row.click()
+    assert not hidden(page, 'svg.view.on [data-ix-node="api"]')
+    # each level gets the button for its own boundary
+    page.evaluate("window.__c4.go('component:api')")
+    page.wait_for_timeout(450)
+    assert page.locator(".ix-fold[data-ix-fold]").evaluate_all(
+        "els => els.filter(e => e.closest('svg')).map(e => e.dataset.ixFold)"
+    ) == ["api"]
+    assert not errors
+    page.close()
+
+
+def test_hover_highlights_relations_and_shows_details(browser):
+    page, errors = open_page(browser, render(EXAMPLE, "html"), 1200, 800)
+    page.evaluate("window.__c4.go('container:banking')")
+    page.wait_for_timeout(450)
+    page.hover('svg.view.on [data-ix-node="api"] .shape')
+    tip = page.locator("#ix-tip")
+    assert tip.is_visible()
+    assert page.inner_text("#ix-tip b") == "API Application"
+    text = tip.inner_text()
+    assert "[Container: Java and Spring Boot]" in text
+    assert "JSON/HTTPS API" in text and "Click to open its components" in text
+    related = page.evaluate(
+        "[...document.querySelectorAll('svg.view.on .ix-rel')]"
+        ".map(e => e.dataset.ixNode || e.dataset.ixFrom + '>' + e.dataset.ixTo)"
+    )
+    assert {"api", "spa", "db", "spa>api", "api>db"} <= set(related)
+    assert "web" not in related
+    assert (
+        page.evaluate("window.__c4.view") == "container:banking"
+    )  # hover never drills
+    page.hover('svg.view.on .rel[data-from="spa"][data-to="api"] text')
+    text = tip.inner_text()
+    assert "Single-Page App → API Application" in text
+    assert "[JSON/HTTPS]" in text and "2 merged relations" in text
+    page.mouse.move(5, 790)
+    assert tip.is_hidden()
+    assert not errors
+    page.close()
+
+
+def test_exported_html_reopens_interactive_with_its_state(browser):
+    page, errors = open_page(browser, render(EXAMPLE, "html"), 1100, 720)
+    page.click('svg.view.on .el[data-id="banking"]')
+    wait_view(page, "container:banking")
+    page.wait_for_timeout(450)
+    legend_key(page, "container-db").click()
+    page.click("#theme")
+    page.click("#ix-zin")
+    exported = page.evaluate("__ix.htmlText()")
+    assert exported.count('id="ix-state"') == 1
+    assert "data-ixp-node" not in exported  # the page as served, not the live DOM
+    page.close()
+
+    page, errors = open_page(browser, exported, 1100, 720)
+    assert page.evaluate("window.__c4.view") == "container:banking"
+    assert page.evaluate("document.documentElement.className") == "light"
+    assert hidden(page, 'svg.view.on [data-ix-node="db"]')
+    assert not page.evaluate("__ix.fitted")
+    assert crumbs(page) == ["Context", "Internet Banking System"]
+    page.click("#ix-show summary")
+    page.click("#ix-showall")
+    assert not hidden(page, 'svg.view.on [data-ix-node="db"]')
+    page.click('svg.view.on .el[data-id="api"]')
+    wait_view(page, "component:api")
+    page.click("#ix-fit")
+    assert page.evaluate("__ix.fitted")
+    assert page.evaluate("__ix.htmlText()").count('id="ix-state"') == 1
+    assert not errors
+    page.close()
+
+
+def test_page_in_a_frame_hands_exports_to_the_host(browser):
+    html = render(EXAMPLE, "html")
+    host = (
+        "<!doctype html><body style='margin:0'><iframe id='f' sandbox='allow-scripts' "
+        "style='width:900px;height:560px;border:0'></iframe>"
+        "<script>window.got=[];addEventListener('message',e=>{window.got.push(e.data);"
+        "if(e.data.type==='uml-mcp/plugin-ready'){f.contentWindow.postMessage({type:'uml-mcp/plugin-bridge-ready'},'*');"
+        "['svg','png','html','view'].forEach(x=>f.contentWindow.postMessage({type:'uml-mcp/plugin-export',format:x},'*'));}});"
+        "document.getElementById('f').srcdoc="
+        + json.dumps(html).replace("</", "<\\/")
+        + ";</script></body>"
+    )
+    page, errors = open_page(browser, host, 940, 600)
+    wait_for(
+        page,
+        "window.got.filter(m => m.type === 'uml-mcp/plugin-download').length",
+        4,
+        timeout=8,
+    )
+    got = page.evaluate("window.got")
+    assert [m["type"] for m in got].count("uml-mcp/plugin-ready") == 1  # one bridge
+    files = {
+        m["filename"]: base64.b64decode(m["blob"])
+        for m in got
+        if m["type"] == "uml-mcp/plugin-download"
+    }
+    assert set(files) == {
+        "Internet-banking-system.svg",
+        "Internet-banking-system.png",
+        "Internet-banking-system.html",
+        "Internet-banking-system-view.png",
+    }
+    assert files["Internet-banking-system.svg"].startswith(b"<svg")
+    assert files["Internet-banking-system-view.png"][:4] == b"\x89PNG"
+    assert b"ix-state" in files["Internet-banking-system.html"]
+    assert (
+        page.frame_locator("#f").locator("html").get_attribute("data-embedded") == "1"
+    )
     assert not errors
     page.close()
 

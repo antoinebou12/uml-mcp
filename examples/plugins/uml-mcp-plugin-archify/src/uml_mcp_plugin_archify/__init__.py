@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-from uml_mcp_plugin_stack_diagram.renderer import AutoLayoutRenderer, TypeDef
+from uml_mcp_plugin_stack_diagram.renderer import FEATURES, AutoLayoutRenderer, TypeDef
 from uml_mcp_plugin_stack_diagram.spec import SpecError
 
 from mcp_core.plugins import RenderOutput
@@ -64,6 +64,8 @@ class ArchifyRenderer(AutoLayoutRenderer):
             "reply messages; dark, light or auto. JSON participants and messages; html or svg",
             SEQUENCE,
             SEQUENCE_TEMPLATE,
+            # participants have no groups, so nothing collapses; nor is there a direction
+            features=tuple(f for f in FEATURES if f not in {"collapse", "directions"}),
         ),
     }
 

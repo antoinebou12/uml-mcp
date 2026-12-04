@@ -2,8 +2,10 @@
  *
  * The SVG is drawn by the server at the positions its own layout settled on. This binds
  * D3 to it: the real d3-force simulation (starting from those positions, so nothing
- * jumps), and draggable, pinnable nodes. Zoom, pan, tooltips and the exports come from
- * UmlViewer. Text is only ever set with textContent, never as markup.
+ * jumps), and draggable, pinnable nodes. Link labels are placed clear of circles, captions,
+ * other links and other labels (UmlLabels). Zoom, pan, hiding groups, the tooltip and the
+ * exports come from UmlViewer and the shared helper. Text is only ever set with
+ * textContent, never as markup.
  */
 (function () {
   'use strict';
@@ -35,7 +37,9 @@
   var icons = nodeSel.select('g.f-icon');
   var linkSel = vp.selectAll('line.f-link');
   var labelNodes = vp.selectAll('g.link-labels text').nodes();
-  var labelLinks = links.filter(function (l) { return l.label; });
+  // the label element of each link (the server writes one per labelled link, in order)
+  var labelOf = [], next = 0;
+  links.forEach(function (l, i) { labelOf[i] = l.label ? labelNodes[next++] || null : null; });
 
   var cx = d3.mean(nodes, function (n) { return n.x; });
   var cy = d3.mean(nodes, function (n) { return n.y; });
@@ -47,13 +51,46 @@
     .force('collide', d3.forceCollide(function (d) { return d.cr; }))
     .alpha(0.3)
     .alphaDecay(0.04)
-    .on('tick', ticked);
+    .on('tick', ticked)
+    .on('end', function () { placeLabels(true); document.body.setAttribute('data-sim', 'settled'); });
+
+  // ------------------------------------------------------------- link labels
+  function textWidth(el, fallback) {
+    var w = 0;
+    try { w = el.getComputedTextLength(); } catch (err) { w = 0; }
+    return w || fallback;
+  }
+  var indexOf = {};
+  nodes.forEach(function (n, i) { indexOf[n.id] = i; });
+  var capWidth = nodes.map(function () { return 0; });
+  captions.each(function (d) { capWidth[indexOf[d.id]] = textWidth(this, d.label.length * 6.6); });
+  var labelInput = links.map(function (l, i) {
+    var a = typeof l.source === 'object' ? l.source.id : l.source;
+    var b = typeof l.target === 'object' ? l.target.id : l.target;
+    return { a: indexOf[a], b: indexOf[b], w: labelOf[i] ? textWidth(labelOf[i], l.label.length * 6) : 0 };
+  });
+  var labelled = labelInput.filter(function (k) { return k.w; }).length;
+  // a full placement is quadratic: on big graphs it runs every few ticks, labels follow
+  // their links in between
+  var every = Math.max(1, Math.ceil(labelled * (nodes.length + links.length) / 20000));
+  var spots = null, ticks = 0;
+  function placeLabels(full) {
+    if (!labelled) return;
+    var at = nodes.map(function (n, i) { return { x: n.x, y: n.y, r: n.r, cw: capWidth[i] }; });
+    if (full || !spots) spots = UmlLabels.place(at, labelInput);
+    else spots = spots.map(function (s, i) { return s && UmlLabels.follow(at, labelInput[i], s); });
+    spots.forEach(function (s, i) {
+      if (!s || !labelOf[i]) return;
+      labelOf[i].setAttribute('x', s[0]);
+      labelOf[i].setAttribute('y', s[1] + 3.5);
+    });
+  }
 
   function ticked() {
     circles.forEach(function (c) {
       c.attr('cx', function (d) { return d.x; }).attr('cy', function (d) { return d.y; });
     });
-    captions.attr('x', function (d) { return d.x; }).attr('y', function (d) { return d.y + d.r + 13; });
+    captions.attr('x', function (d) { return d.x; }).attr('y', function (d) { return d.y + d.r + 14; });
     icons.attr('transform', function (d) { return 'translate(' + d.x + ' ' + d.y + ')'; });
     linkSel.each(function (d, i) {
       var l = links[i], a = l.source, b = l.target;
@@ -64,12 +101,8 @@
         .attr('x1', a.x).attr('y1', a.y)
         .attr('x2', b.x - dx / dist * trim).attr('y2', b.y - dy / dist * trim);
     });
-    labelNodes.forEach(function (el, i) {
-      var l = labelLinks[i];
-      if (!l || typeof l.source !== 'object') return;
-      el.setAttribute('x', (l.source.x + l.target.x) / 2);
-      el.setAttribute('y', (l.source.y + l.target.y) / 2 - 4);
-    });
+    ticks += 1;
+    placeLabels(ticks % every === 0);
   }
 
   var paused = false;
@@ -90,7 +123,8 @@
       nodes.forEach(function (n) { n.x = n.ix; n.y = n.iy; n.vx = 0; n.vy = 0; n.fx = null; n.fy = null; });
       nodeSel.classed('pinned', false);
       sim.alpha(0.5).restart();
-    }
+    },
+    onEscape: function () { nodeSel.classed('selected', false); }
   });
 
   // --------------------------------------------------------- move and pin
@@ -99,12 +133,13 @@
       if (!event.active) sim.alphaTarget(0.25).restart();
       d.fx = d.x; d.fy = d.y;
       d3.select(this).classed('dragging', true);
-      viewer.hideTip();
+      viewer.dragging(true);
     })
     .on('drag', function (event, d) { d.fx = event.x; d.fy = event.y; })
     .on('end', function (event, d) {
       if (!event.active) sim.alphaTarget(0);
       d3.select(this).classed('dragging', false).classed('pinned', true);
+      viewer.dragging(false);
     }));
   nodeSel.on('dblclick', function (event, d) {
     d.fx = null; d.fy = null;
@@ -113,7 +148,8 @@
     event.stopPropagation();
   });
 
-  // ------------------------------------------------------ hover and tooltips
+  // ------------------------------------------------------------------ hover
+  // a hovered node's links light up; the helper adds the tooltip (data-ix-label/info)
   nodeSel
     .on('mouseenter', function (event, n) {
       var near = {}; near[n.id] = true;
@@ -126,14 +162,9 @@
       nodeSel.classed('on', function (d) { return !!near[d.id]; });
       svg.classed('hl', true);
     })
-    .on('mousemove', function (event, n) {
-      if (event.buttons) return;
-      viewer.showTip(event, n.label + (n.group ? ' [' + n.group + ']' : '') + (n.note ? ' - ' + n.note : ''));
-    })
     .on('mouseleave', function () {
       svg.classed('hl', false);
       vp.selectAll('.on').classed('on', false);
-      viewer.hideTip();
     });
 
   viewer.button('pause', function () {
@@ -173,5 +204,7 @@
   });
   svg.on('click', function () { nodeSel.classed('selected', false); viewer.hideDetails(); });
 
+  placeLabels(true);
+  viewer.start(false);  // the helper's controls and any saved state
   document.body.setAttribute('data-ready', 'force');
 })();

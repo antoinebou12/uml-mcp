@@ -17,6 +17,8 @@ from html import escape
 from importlib.resources import files
 from typing import Any
 
+from mcp_core.plugins.interact import INTERACT_CSS, with_interact
+
 from .layout import Layout
 from .model import Machine, reachable
 from .svg import PALETTES, css, drawing, static_css
@@ -59,13 +61,7 @@ PAGE_CSS = (
     "button:hover:not(:disabled){border-color:var(--accent)}"
     "button:disabled{opacity:.45;cursor:default}"
     "button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
-    ".zoom{min-width:42px;text-align:center;color:var(--muted);font-size:12px}"
-    "details.menu{position:relative}details.menu summary{list-style:none;cursor:pointer;font-size:13px;"
-    "border:1px solid var(--line);border-radius:8px;padding:4px 10px;background:var(--bg)}"
-    "details.menu summary::-webkit-details-marker{display:none}"
-    "details.menu .items{position:absolute;right:0;top:calc(100% + 4px);z-index:5;display:grid;gap:4px;"
-    "padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;"
-    "box-shadow:0 10px 30px rgba(0,0,0,.2);min-width:120px}"
+    ".toolbar .sep{width:1px;align-self:stretch;margin:2px 3px;background:var(--line)}"
     "#sim{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;padding:7px 14px;"
     "border-bottom:1px solid var(--line);background:var(--panel)}"
     "#sim .lbl{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}"
@@ -78,8 +74,7 @@ PAGE_CSS = (
     "font-size:12px;background:var(--bg);color:var(--ink)}"
     "#active .chip{border-color:var(--accent);color:var(--accent)}"
     ".row2{flex:1;min-height:0;display:flex}"
-    "main{flex:1;min-width:0;position:relative;overflow:hidden;cursor:grab;touch-action:none}"
-    "main.drag{cursor:grabbing}"
+    "main{flex:1;min-width:0;position:relative;overflow:hidden}"
     "#stage{position:absolute;left:0;top:0;transform-origin:0 0;user-select:none;-webkit-user-select:none}"
     "#stage svg{display:block}"
     ".sc-heading{display:none}"
@@ -131,12 +126,21 @@ PAGE_CSS = (
     "#warn{color:var(--guard);font-weight:700}"
     "@media (max-width:760px){.row2{flex-direction:column}"
     "#logbox{width:auto;border-left:0;border-top:1px solid var(--line);max-height:34%}"
-    "#logbox summary{padding:5px 12px}.meta{display:none}}"
+    "#logbox summary{padding:5px 12px}.meta{display:none}.toolbar .sep{display:none}}"
     "@media (max-height:480px){header{padding:4px 10px}#sim{padding:4px 10px}"
     "#events,#active{max-height:58px}}"
     # inside the MCP App the viewer has its own title bar
     ':root[data-embedded="1"] h1,:root[data-embedded="1"] .meta{display:none}'
     ':root[data-embedded="1"] header{padding:4px 10px}'
+)
+
+# the shared controls take the page's colours; buttons match the simulator's own
+IX_CSS = (
+    ":root{--ix-ink:var(--ink);--ix-panel:var(--panel);--ix-line:var(--line);"
+    "--ix-accent:var(--accent);--ix-muted:var(--muted)}"
+    + INTERACT_CSS
+    + ".ix-bar button,.ix-bar summary{background:var(--bg)}"
+    ".sc-state.ix-collapsed>.sc-box{stroke-dasharray:6 4;stroke-width:1.8}"
 )
 
 
@@ -147,6 +151,18 @@ def _style() -> str:
         f":root[data-theme=dark]{{{_vars('dark')};color-scheme:dark}}"
         + PAGE_CSS
         + css(live)
+        + IX_CSS
+    )
+
+
+def _export_css(theme: str) -> str:
+    """The exported SVG's stylesheet: concrete colours, with the active states highlighted."""
+    p = PALETTES[theme]
+    return static_css(theme) + (
+        f".sc-state.on>.sc-box{{stroke:{p['accent']};stroke-width:2.6}}"
+        f".sc-atomic.on>.sc-box,.sc-history.on>.sc-box{{fill:{p['activefill']}}}"
+        ".sc-region.on>.sc-box{stroke:none}"
+        f".sc-final.on .sc-core{{fill:{p['accent']}}}"
     )
 
 
@@ -195,7 +211,7 @@ def machine_data(machine: Machine, warnings: list[str]) -> dict[str, Any]:
 
 
 def page(machine: Machine, lay: Layout, warnings: list[str]) -> str:
-    script = asset("sim.js")
+    script = with_interact(asset("sim.js"))
     style = _style()
     csp = (
         "default-src 'none'; "
@@ -215,7 +231,7 @@ def page(machine: Machine, lay: Layout, warnings: list[str]) -> str:
         if machine.context is not None
         else ""
     )
-    export_css = {"light": static_css("light"), "dark": static_css("dark")}
+    export_css = {theme: _export_css(theme) for theme in ("light", "dark")}
     return (
         "<!doctype html>\n"
         f'<html lang="en" data-theme="{theme}" data-auto="{auto}"><head><meta charset="utf-8">'
@@ -223,25 +239,18 @@ def page(machine: Machine, lay: Layout, warnings: list[str]) -> str:
         f'<meta http-equiv="Content-Security-Policy" content="{escape(csp, quote=True)}">'
         f"<title>{title}</title><style>{style}</style></head><body>"
         f'<header><div class="ident"><h1>{title}<span class="meta">{escape(meta)}</span></h1></div>'
-        '<div class="toolbar" role="toolbar" aria-label="Simulator controls">'
+        '<div class="toolbar" role="toolbar" aria-label="Simulator and view controls">'
         '<button id="undo" type="button" title="Undo the last step (Ctrl+Z)">Undo</button>'
-        '<button id="reset" type="button" title="Back to the initial state">Reset</button>'
-        '<button id="zout" type="button" aria-label="Zoom out">−</button>'
-        '<span id="zoomval" class="zoom">100%</span>'
-        '<button id="zin" type="button" aria-label="Zoom in">+</button>'
-        '<button id="fit" type="button">Fit</button>'
+        '<button id="restart" type="button" title="Restart the machine from its initial state">Restart</button>'
         '<button id="theme" type="button">Theme</button>'
-        '<details class="menu"><summary>Export</summary><div class="items">'
-        '<button id="save-svg" type="button">Save SVG</button>'
-        '<button id="save-png" type="button">Save PNG</button>'
-        '<button id="save-html" type="button">Save HTML</button>'
-        "</div></details></div></header>"
+        '<span class="sep" aria-hidden="true"></span>'
+        "</div></header>"
         '<section id="sim" aria-label="Simulator">'
         '<span class="lbl">Events</span><div id="events" role="group" aria-label="Enabled events"></div>'
         '<span class="lbl">Active</span><div id="active" aria-live="polite"></div></section>'
         '<div class="row2"><main>'
-        f'<div id="stage">{drawing(machine, lay, theme=theme)}</div>'
-        '<aside id="card" hidden aria-live="polite"></aside></main>'
+        f'<div id="stage">{drawing(machine, lay, theme=theme, interactive=True)}</div>'
+        '<aside id="card" hidden aria-live="polite" data-ix-nopan></aside></main>'
         '<details id="logbox" open><summary>Step log · <span id="stepcount">0</span></summary>'
         f'<ol id="log"></ol>{context}</details></div>'
         '<div class="statusbar"><span id="status" role="status"></span>'

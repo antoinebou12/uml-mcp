@@ -1,9 +1,12 @@
 """The interactive page: a CSP-locked standalone HTML file with no network access.
 
-Pan, zoom and fit; click a table to focus it and its joins and open its detail card;
-hover a column to trace its foreign-key path; search tables and columns; light and dark;
-export SVG, PNG or the page itself. Inside the MCP App viewer the page drops its own title
-(the viewer has one) and hands exports to the host.
+The shared interactivity helper (:mod:`mcp_core.plugins.interact`) gives it the standard
+controls: pan, zoom, Fit and Reset, Show (hide join tables or plain tables, collapse groups),
+hover highlights with a tooltip, Screenshot and Export (SVG, PNG, interactive HTML), and the
+MCP App viewer bridge. The page adds its own: click a table to focus it and its joins and
+open its detail card; hover a column to trace its foreign-key path; search tables and
+columns; light and dark. Inside the MCP App viewer the page drops its own title (the viewer
+has one).
 """
 
 from __future__ import annotations
@@ -14,9 +17,11 @@ import json
 from html import escape
 from typing import Any
 
+from mcp_core.plugins.interact import INTERACT_CSS, with_interact
+
 from .layout import Layout
 from .model import Schema
-from .svg import PALETTES, css, palette_vars, svg_parts
+from .svg import PALETTES, cardinality, css, palette_vars, svg_parts
 
 _PAGE_CSS = (
     "*{box-sizing:border-box}html,body{height:100%;margin:0}"
@@ -32,7 +37,6 @@ _PAGE_CSS = (
     "input{cursor:text;width:190px}input::placeholder{color:var(--muted)}"
     "button:hover,summary:hover,input:hover{border-color:var(--accent)}"
     "button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
-    ".zoom{min-width:44px;text-align:center;color:var(--muted);font-size:12px}"
     ".search{position:relative}"
     "#results{position:absolute;z-index:5;top:calc(100% + 4px);left:0;min-width:240px;max-height:260px;overflow:auto;"
     "margin:0;padding:4px;list-style:none;background:var(--card);border:1px solid var(--stroke);border-radius:10px;"
@@ -40,14 +44,7 @@ _PAGE_CSS = (
     "#results button{display:block;width:100%;text-align:left;border:0;background:none;padding:5px 8px}"
     "#results button:hover,#results button.cur{background:var(--head)}"
     "#results .in{color:var(--muted);font-size:12px}"
-    "details.menu{position:relative}details.menu summary{list-style:none}"
-    "details.menu summary::-webkit-details-marker{display:none}"
-    "details.menu .items{position:absolute;right:0;z-index:5;top:calc(100% + 4px);display:grid;gap:2px;padding:4px;"
-    "background:var(--card);border:1px solid var(--stroke);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.22)}"
-    "details.menu .items button{border:0;background:none;text-align:left;white-space:nowrap}"
-    "details.menu .items button:hover{background:var(--head)}"
-    "main{flex:1;min-height:0;position:relative;overflow:hidden;cursor:grab;touch-action:none}"
-    "main.drag{cursor:grabbing}"
+    "main{flex:1;min-height:0;position:relative;overflow:hidden}"
     "#stage{position:absolute;left:0;top:0;transform-origin:0 0;user-select:none;-webkit-user-select:none}"
     "#stage svg{display:block}.table{cursor:pointer}.col{cursor:default}"
     "#detail{position:absolute;right:12px;top:12px;width:300px;max-height:calc(100% - 24px);overflow:auto;"
@@ -70,11 +67,20 @@ _PAGE_CSS = (
     ".sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}"
     "@media (max-width:700px){#detail{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:55%}"
     ".hint{display:none}input{width:130px}}"
+    # the helper's controls and tooltip in the page palette
+    ":root{--ix-ink:var(--ink);--ix-panel:var(--card);--ix-line:var(--stroke);"
+    "--ix-accent:var(--accent);--ix-muted:var(--muted)}"
     # inside the MCP App the viewer already shows a title: keep only the toolbar
     ':root[data-embedded="1"] header{padding:5px 8px}'
     ':root[data-embedded="1"] .ident{display:none}'
     ':root[data-embedded="1"] button,:root[data-embedded="1"] input,:root[data-embedded="1"] summary'
     "{padding:3px 8px;font-size:13px}"
+)
+
+#: Keeps a traced key path lit while the helper's hover dims everything unrelated.
+_TRACE_CSS = (
+    ".ix-hovering .rel.on,.ix-hovering .table:has(.col.hl){opacity:1}"
+    "#tools .ix-bar{gap:6px}"
 )
 
 _SCRIPT = r"""(() => {
@@ -83,23 +89,9 @@ _SCRIPT = r"""(() => {
   const stage = document.getElementById("stage"), svg = stage.querySelector("svg");
   const data = JSON.parse(document.getElementById("schema-data").textContent);
   const exportCss = JSON.parse(document.getElementById("export-css").textContent);
-  const W = svg.viewBox.baseVal.width, H = svg.viewBox.baseVal.height;
   const embedded = window.self !== window.top;
   if (embedded) root.dataset.embedded = "1";
   if (root.dataset.auto === "1") root.dataset.theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  let k = 1, x = 0, y = 0, drag = null, moved = 0, fitted = true, bridge = false;
-  const readout = document.getElementById("zoomval");
-  const apply = () => { stage.style.transform = `translate(${x}px,${y}px) scale(${k})`; readout.textContent = Math.round(k * 100) + "%"; };
-  const fit = () => {
-    const r = main.getBoundingClientRect();
-    k = Math.max(0.08, Math.min(r.width / W, r.height / H, 1.4) * 0.97);
-    x = (r.width - W * k) / 2; y = (r.height - H * k) / 2; fitted = true; apply();
-  };
-  const zoom = (f, px, py) => {
-    const r = main.getBoundingClientRect(), cx = px ?? r.width / 2, cy = py ?? r.height / 2;
-    const nk = Math.max(0.08, Math.min(5, k * f));
-    x = cx - ((cx - x) / k) * nk; y = cy - ((cy - y) / k) * nk; k = nk; fitted = false; apply();
-  };
 
   // ---- the model ------------------------------------------------------------------
   const tables = new Map(data.tables.map((t) => [t.name, t]));
@@ -109,11 +101,37 @@ _SCRIPT = r"""(() => {
   const colEl = (table, col) => [...(tableEls.get(table)?.querySelectorAll(".col") || [])].find((c) => c.dataset.col === col);
   const rels = data.relations;
   const lower = (s) => String(s).toLowerCase();
-  let selected = null;
+  let selected = null, ix = null;
 
   const clearMarks = () => svg.querySelectorAll(".dim,.on,.hl").forEach((e) => e.classList.remove("dim", "on", "hl"));
   const detail = document.getElementById("detail");
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+
+  // ---- the drawing as a standalone SVG: the export stylesheet, no page-only classes --
+  function svgText() {
+    const clone = svg.cloneNode(true);
+    clone.querySelectorAll(".ix-hidden,.ix-ui").forEach((e) => e.remove());
+    clone.querySelectorAll(".dim,.on,.hl,.ix-hover,.ix-rel,.ix-collapsed").forEach((e) => e.classList.remove("dim", "on", "hl", "ix-hover", "ix-rel", "ix-collapsed"));
+    const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
+    style.textContent = exportCss[root.dataset.theme === "dark" ? "dark" : "light"];
+    clone.insertBefore(style, clone.querySelector("defs").nextSibling);
+    return new XMLSerializer().serializeToString(clone);
+  }
+
+  // ---- the shared controls: pan/zoom, Show, hover, Screenshot, Export, viewer bridge ---
+  ix = UmlInteract.create({
+    main, stage, content: () => svg, toolbar: document.getElementById("tools"),
+    name: data.title || "schema", maxFit: 1.4, minZoom: 0.08, maxZoom: 5, noPan: "#detail",
+    catsTitle: "Tables", groupsTitle: "Groups",
+    cats: [
+      { key: "table", label: "Tables", color: "var(--fk)" },
+      { key: "join", label: "Join tables (M:N)", color: "var(--join)" },
+    ],
+    svgText,
+    // the export reopens in the theme on screen, not the reader's system theme
+    original: () => UmlInteract.original.replace(/(<html\b[^>]*?)\sdata-auto="1"/, '$1 data-auto="0"'),
+    onEscape: () => clear(),
+  });
 
   function center(name) {
     const g = tableEls.get(name);
@@ -121,8 +139,18 @@ _SCRIPT = r"""(() => {
     const b = g.getBBox(), r = main.getBoundingClientRect();
     const narrow = r.width < 700, room = narrow || detail.hidden ? r.width : r.width - 320;
     const visibleH = narrow && !detail.hidden ? r.height * 0.45 : r.height;
+    let k = ix.scale;
     if (k < 0.55) k = Math.min(0.9, Math.max(k, Math.min(room / (b.width + 160), visibleH / (b.height + 120))));
-    x = room / 2 - (b.x + b.width / 2) * k; y = visibleH / 2 - (b.y + b.height / 2) * k; fitted = false; apply();
+    ix.setView({ k, x: room / 2 - (b.x + b.width / 2) * k, y: visibleH / 2 - (b.y + b.height / 2) * k });
+  }
+
+  // a table hidden by Show or a collapsed group comes back when it is searched or jumped to
+  function reveal(name) {
+    const g = tableEls.get(name);
+    if (!g || !g.classList.contains("ix-hidden")) return;
+    ix.setCat(g.dataset.ixCat, true);
+    String(g.dataset.ixIn || "").split(/\s+/).filter(Boolean).forEach((gid) => ix.setCollapsed(gid, false));
+    ix.setHidden(name, false);
   }
 
   function focus(name, opts = {}) {
@@ -148,7 +176,7 @@ _SCRIPT = r"""(() => {
     selected = null; clearMarks(); detail.hidden = true;
   }
 
-  function jump(name, column) { focus(name, { center: true, column }); }
+  function jump(name, column) { reveal(name); focus(name, { center: true, column }); }
 
   function showDetail(t) {
     const kind = t.join ? "Join table" : t.group ? t.group : "Table";
@@ -205,7 +233,7 @@ _SCRIPT = r"""(() => {
   }
   function untrace() { if (selected) focus(selected); else clearMarks(); }
   svg.addEventListener("pointerover", (e) => {
-    if (drag) return;
+    if (main.classList.contains("ix-panning")) return;
     const c = e.target.closest && e.target.closest(".col");
     if (!c) return;
     const t = c.closest(".table").dataset.table;
@@ -216,7 +244,7 @@ _SCRIPT = r"""(() => {
   // ---- search ---------------------------------------------------------------------
   const input = document.getElementById("q"), results = document.getElementById("results");
   let hits = [], cur = 0;
-  const paint = () => [...results.children].forEach((li, i) => li.firstChild.classList.toggle("cur", i === cur));
+  const paint = () => [...results.querySelectorAll("button")].forEach((b, i) => b.classList.toggle("cur", i === cur));
   function search() {
     const q = lower(input.value.trim());
     results.replaceChildren(); hits = []; cur = 0;
@@ -253,103 +281,24 @@ _SCRIPT = r"""(() => {
   });
   document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".search")) results.hidden = true; });
 
-  // ---- pointer: pan, zoom, click --------------------------------------------------
-  main.addEventListener("pointerdown", (e) => {
-    if (detail.contains(e.target) || e.button) return;
-    drag = [e.clientX, e.clientY]; moved = 0;
-  });
-  main.addEventListener("pointermove", (e) => {
-    if (!drag) return;
-    const dx = e.clientX - drag[0], dy = e.clientY - drag[1];
-    moved += Math.abs(dx) + Math.abs(dy);
-    if (moved > 4) { if (!main.classList.contains("drag")) { main.classList.add("drag"); main.setPointerCapture(e.pointerId); } fitted = false; x += dx; y += dy; apply(); }
-    drag = [e.clientX, e.clientY];
-  });
-  main.addEventListener("pointerup", (e) => {
-    const was = drag; drag = null; main.classList.remove("drag");
-    if (!was || moved > 4) return;
+  // ---- click a table to focus it (the helper swallows the click that ends a drag) -----
+  main.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.composedPath().includes(detail)) return;  // the card may have re-rendered
     const g = e.target.closest && e.target.closest(".table");
-    if (g) focus(g.dataset.table); else if (!detail.contains(e.target)) clear();
+    if (g) focus(g.dataset.table); else if (!(e.target.closest && e.target.closest(".ix-ui"))) clear();
   });
-  main.addEventListener("pointercancel", () => { drag = null; main.classList.remove("drag"); });
-  main.addEventListener("wheel", (e) => { e.preventDefault(); const r = main.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
   document.addEventListener("keydown", (e) => {
-    if (e.target === input) return;
-    if (e.key === "Escape") clear();
-    else if (e.key === "/") { input.focus(); e.preventDefault(); }
-    else if (e.key === "+" || e.key === "=") zoom(1.2);
-    else if (e.key === "-") zoom(1 / 1.2);
-    else if (e.key === "0") fit();
+    if (e.target === input || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "/") { input.focus(); e.preventDefault(); }
   });
 
-  // ---- toolbar and exports ----------------------------------------------------------
-  const on = (id, fn) => document.getElementById(id).addEventListener("click", fn);
-  on("fit", fit); on("zin", () => zoom(1.2)); on("zout", () => zoom(1 / 1.2));
+  // ---- theme ------------------------------------------------------------------------
   const themeBtn = document.getElementById("theme");
   const label = () => { themeBtn.textContent = root.dataset.theme === "dark" ? "Light" : "Dark"; };
-  on("theme", () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; label(); });
-  const fileName = (ext) => (data.title.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "schema") + "." + ext;
-  function download(content, type, name) {
-    const blob = content instanceof Blob ? content : new Blob([content], { type });
-    if (bridge) {
-      const reader = new FileReader();
-      reader.onload = () => window.parent.postMessage({ type: "uml-mcp/plugin-download", filename: name, mime_type: type, blob: String(reader.result).split(",")[1] }, "*");
-      reader.readAsDataURL(blob);
-      return;
-    }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = name;
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
-  function svgText() {
-    const clone = svg.cloneNode(true);
-    clone.querySelectorAll(".dim,.on,.hl").forEach((e) => e.classList.remove("dim", "on", "hl"));
-    const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
-    style.textContent = exportCss[root.dataset.theme === "dark" ? "dark" : "light"];
-    clone.insertBefore(style, clone.querySelector("defs").nextSibling);
-    return new XMLSerializer().serializeToString(clone);
-  }
-  function pngBlob(done) {
-    const scale = Math.min(2, 8192 / Math.max(W, H)), img = new Image();
-    img.onload = () => {
-      const c = document.createElement("canvas");
-      c.width = Math.max(1, Math.round(W * scale)); c.height = Math.max(1, Math.round(H * scale));
-      const ctx = c.getContext("2d"); ctx.scale(scale, scale); ctx.drawImage(img, 0, 0, W, H);
-      c.toBlob(done, "image/png");
-    };
-    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgText());
-  }
-  function htmlText() {
-    const doc = root.cloneNode(true);
-    doc.querySelectorAll(".dim,.on,.hl").forEach((e) => e.classList.remove("dim", "on", "hl"));
-    doc.removeAttribute("data-embedded"); doc.dataset.auto = "0";  // keep the theme on screen
-    doc.querySelector("#stage").removeAttribute("style");
-    doc.querySelector("#detail").hidden = true;
-    doc.querySelector("#results").hidden = true;
-    doc.querySelector("#q").removeAttribute("value");
-    doc.querySelector("details.menu").removeAttribute("open");
-    return "<!doctype html>\n" + doc.outerHTML + "\n";
-  }
-  const closeMenu = () => document.querySelector("details.menu").removeAttribute("open");
-  const exporters = {
-    svg: () => download(svgText(), "image/svg+xml", fileName("svg")),
-    png: () => pngBlob((b) => { if (b) download(b, "image/png", fileName("png")); }),
-    html: () => download(htmlText(), "text/html", fileName("html")),
-  };
-  Object.keys(exporters).forEach((f) => on("x-" + f, () => { closeMenu(); exporters[f](); }));
-  if (embedded) {
-    window.addEventListener("message", (e) => {
-      if (e.source !== window.parent || !e.data) return;
-      if (e.data.type === "uml-mcp/plugin-bridge-ready") bridge = true;
-      else if (e.data.type === "uml-mcp/plugin-export" && exporters[e.data.format]) exporters[e.data.format]();
-    });
-    window.parent.postMessage({ type: "uml-mcp/plugin-ready", exports: ["svg", "png", "html"] }, "*");
-  }
-  window.addEventListener("resize", () => { if (fitted) fit(); });
-  label(); fit();
+  themeBtn.addEventListener("click", () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; label(); });
+  label();
   window.__schema = { focus, jump, clear, trace, search: (q) => { input.value = q; search(); return hits; },
-    get selected() { return selected; }, get zoom() { return k; }, svgText, htmlText };
+    get selected() { return selected; }, get zoom() { return ix.scale; }, svgText, htmlText: () => ix.htmlText(), ix };
 })();"""
 
 
@@ -366,11 +315,6 @@ def json_for_script(data: Any) -> str:
 
 def data_of(schema: Schema) -> dict[str, Any]:
     """What the page needs for the detail card, search and tracing."""
-
-    def card(r) -> str:
-        a = "N" if r.source_card == "many" else "1"
-        b = "N" if r.target_card == "many" else "1"
-        return f"{a}:{b}" + (" optional" if r.optional else "")
 
     return {
         "title": schema.title,
@@ -403,7 +347,7 @@ def data_of(schema: Schema) -> dict[str, Any]:
                 "cols": list(r.columns),
                 "to": r.target,
                 "tcol": r.target_column,
-                "card": card(r),
+                "card": cardinality(r),
                 "label": r.label,
             }
             for r in schema.relations
@@ -417,11 +361,13 @@ def page(schema: Schema, lay: Layout) -> str:
         f":root,:root[data-theme=light]{{{palette_vars('light')}}}"
         f":root[data-theme=dark]{{{palette_vars('dark')}}}"
     )
-    style = _PAGE_CSS + theme_css + sheet
+    # the helper's rules, then the page's: a traced key path stays lit while a hover dims
+    style = _PAGE_CSS + INTERACT_CSS + theme_css + sheet + _TRACE_CSS
+    script = with_interact(_SCRIPT)
     export_css = {name: css(PALETTES[name]) for name in PALETTES}
     csp = (
         "default-src 'none'; "
-        f"script-src 'sha256-{_hash(_SCRIPT)}'; "
+        f"script-src 'sha256-{_hash(script)}'; "
         f"style-src 'sha256-{_hash(style)}'; "
         "img-src data: blob:; base-uri 'none'; form-action 'none'"
     )
@@ -440,18 +386,14 @@ def page(schema: Schema, lay: Layout) -> str:
         '<div class="search"><label class="sr" for="q">Find a table or column</label>'
         '<input id="q" type="search" placeholder="Find table or column  /" autocomplete="off">'
         '<ul id="results" hidden></ul></div>'
-        '<button id="zout" type="button" aria-label="Zoom out">−</button>'
-        '<span id="zoomval" class="zoom">100%</span>'
-        '<button id="zin" type="button" aria-label="Zoom in">+</button>'
-        '<button id="fit" type="button">Fit</button>'
         '<button id="theme" type="button">Dark</button>'
-        '<details class="menu"><summary>Export</summary><div class="items">'
-        '<button id="x-svg" type="button">SVG</button><button id="x-png" type="button">PNG</button>'
-        '<button id="x-html" type="button">HTML</button></div></details></div></header>'
+        '<div id="tools"></div></div></header>'
         f'<main><div id="stage">{svg}</div>'
         '<aside id="detail" hidden aria-live="polite"></aside>'
         '<div class="hint">Click a table · hover a column to trace its keys · / to search · Esc clears</div></main>'
         f'<script type="application/json" id="schema-data">{json_for_script(data_of(schema))}</script>'
         f'<script type="application/json" id="export-css">{json_for_script(export_css)}</script>'
-        f"<script>{_SCRIPT}</script></body></html>\n"
+        # the one script stays the last element of <body>: the HTML export is the page as
+        # served plus the reader's state, captured when this script starts
+        f"<script>{script}</script></body></html>\n"
     )

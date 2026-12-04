@@ -44,6 +44,10 @@ of `[x, y]` intermediate points. Every segment must be horizontal or vertical,
 stay inside the canvas, and avoid tiles and labels. Invalid routes return an
 error so their geometry can be corrected before rendering.
 
+The HTML page has the shared [interactive controls](interactivity.md): zoom, Fit and
+Reset, drag and wheel, a **Show** menu that hides nodes by `role` and collapses groups,
+hover tooltips, a Screenshot of the current view, and SVG, PNG or interactive HTML export.
+
 Malformed sources (not JSON, missing coordinates, unknown group members or edge ends)
 return a readable validation error. Logo preparation commands and upstream attribution
 are in `scripts/architecture/README.md`. Nested groups and the complete reference styling

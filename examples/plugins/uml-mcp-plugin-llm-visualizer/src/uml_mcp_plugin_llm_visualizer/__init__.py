@@ -20,7 +20,20 @@ class LLMVisualizerRenderer:
 
     def __init__(self) -> None:
         self.max_layers = MAX_LAYERS
-        features = ("zoom", "pan", "inspect", "rotate", "switch-view", "reset")
+        features = (
+            "zoom",
+            "pan",
+            "fit",
+            "inspect",
+            "rotate",
+            "switch-view",
+            "reset",
+            "hide",
+            "collapse",
+            "hover",
+            "screenshot",
+            "export",
+        )
         descriptions = {
             "llm_2d": (
                 "LLM architecture as a 2D layer and tensor map. JSON layers and "

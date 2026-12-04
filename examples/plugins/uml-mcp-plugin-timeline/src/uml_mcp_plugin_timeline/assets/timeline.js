@@ -1,8 +1,14 @@
 /* Interactive timeline: zoom (quarters, months, weeks, days), pan, filters, detail card,
- * dependency chains, a "now" button, light and dark, and SVG/PNG/HTML export.
+ * dependency chains, a "now" button, light and dark.
  *
- * The SVG is redrawn from the data on every change with the same layout rules as the
- * static renderer (svg.py). Text is only ever set with textContent, never as markup.
+ * The shared UmlInteract helper (inlined above this script) adds the common controls: zoom
+ * buttons and readout, Fit, Reset, the Show menu (statuses, dependency arrows and lanes as
+ * collapsible groups), hover highlights with a tooltip, Screenshot and Export (SVG, PNG,
+ * interactive HTML), and the MCP App viewer bridge. The time scale stays this page's own
+ * engine: the helper drives it through `engine`, and every re-render calls `ix.refresh()`.
+ *
+ * The SVG is redrawn from the data on every change with the same layout and arrow routing
+ * as the static renderer (svg.py). Text is only ever set with textContent, never as markup.
  */
 (function () {
   'use strict';
@@ -21,7 +27,8 @@
   var view = document.getElementById('view');
   var stage = document.getElementById('stage');
   var card = document.getElementById('card');
-  var hostBridge = false;
+  var ix = null;
+  var LABEL_HALF = 7, LANE_GAP = ROW / 2, PHASE_CHAR = CHAR * 10 / 12 + 0.8;
   if (window.self !== window.top) root.setAttribute('data-embedded', '1');
   if (root.getAttribute('data-auto') === '1' && window.matchMedia &&
       window.matchMedia('(prefers-color-scheme: light)').matches) root.setAttribute('data-theme', 'light');
@@ -84,7 +91,17 @@
   }
 
   // ---- state --------------------------------------------------------------------------------
-  var S = { ppd: 3, t0: FIRST, sy: 0, selected: null, lane: '', owner: '', status: '' };
+  var S = { ppd: 3, t0: FIRST, sy: 0, selected: null, lane: '', owner: '', status: '', fitted: true };
+  var laneGroup = {};
+  TL.lanes.forEach(function (l, n) { laneGroup[l.id] = 'lane' + n; });
+  // hidden by the helper (Show menu, legend, collapsed lane): drawn but not packed
+  function ixHidden(i) {
+    return !!ix && (ix.hiddenCats.has(i.status) || ix.collapsed.has(laneGroup[i.lane]));
+  }
+  function depsHidden() { return !!ix && ix.hiddenCats.has('deps'); }
+  function ixSig() {
+    return ix ? JSON.stringify([Array.from(ix.hiddenCats).sort(), Array.from(ix.collapsed).sort()]) : '';
+  }
   function theme() { return root.getAttribute('data-theme') === 'light' ? 'light' : 'dark'; }
   function gutter() { return view.clientWidth < 640 ? 108 : 168; }
   function visible(i) {
@@ -104,7 +121,8 @@
       var rest = own.filter(function (i) { return i.kind !== 'phase'; }).sort(function (a, b) {
         return a.start - b.start || b.end - a.end;
       });
-      var pad = lanePhases.length ? 20 : 8, rows = [], slots = [];
+      var shown = lanePhases.filter(function (i) { return !ixHidden(i); });
+      var pad = shown.length ? 20 : 8, rows = [], slots = [];
       rest.forEach(function (item) {
         var w = textWidth(item.name), x0, x1, inside, extent;
         if (item.point) {
@@ -115,6 +133,7 @@
           inside = w + 16 <= x1 - x0;
           extent = inside ? x1 : x1 + 6 + w;
         }
+        if (ixHidden(item)) { slots.push([item, x0, x1, inside, 0]); return; }
         var row = rows.length;
         for (var r = 0; r < rows.length; r++) if (rows[r] <= x0 - 4) { row = r; break; }
         if (row === rows.length) rows.push(0);
@@ -132,15 +151,128 @@
     });
     return { boxes: boxes, placed: placed, phases: phases, right: maxRight };
   }
-  function depPath(a, b) {
-    var ax = a.x1 - (a.item.point ? 1 : 0), bx = b.x0, ay = a.y, by = b.y;
-    if (bx - ax >= 14) {
-      var mx = Math.max(ax + 6, bx - 10);
-      return 'M' + ax.toFixed(1) + ' ' + ay.toFixed(1) + 'H' + mx.toFixed(1) + 'V' + by.toFixed(1) + 'H' + (bx - 1).toFixed(1);
+  // ---- boxes and arrow routing (mirrors svg.mark_box, label_box, phase_labels, route) --------
+  function box(x0, y0, x1, y1, kind, id) { return { x0: x0, y0: y0, x1: x1, y1: y1, kind: kind || '', id: id || '' }; }
+  function hits(a, b, pad) {
+    pad = pad || 0;
+    return a.x0 - pad < b.x1 && b.x0 < a.x1 + pad && a.y0 - pad < b.y1 && b.y0 < a.y1 + pad;
+  }
+  function markBox(p) {
+    var cx = (p.x0 + p.x1) / 2, cy = p.y;
+    if (p.item.kind === 'milestone') return box(cx - 8, cy - 8, cx + 8, cy + 8, 'mark', p.item.id);
+    if (p.item.kind === 'release') return box(cx - 1, cy - 10, cx + 11, cy + 12.2, 'mark', p.item.id);
+    return box(p.x0, cy - BAR / 2, p.x0 + Math.max(2, p.x1 - p.x0), cy + BAR / 2, 'mark', p.item.id);
+  }
+  // a bar that starts left of the view keeps its name in sight, inside the bar
+  function labelX(p, G) {
+    var cx = (p.x0 + p.x1) / 2;
+    if (p.item.kind === 'milestone') return cx + 12;
+    if (p.item.kind === 'release') return cx + 14;
+    if (!p.inside) return p.x1 + 6;
+    return Math.max(p.x0 + 10, Math.min(G + 8, p.x1 - textWidth(p.item.name) - 10));
+  }
+  function labelBox(p, G) {
+    var x = labelX(p, G);
+    return box(x, p.y - LABEL_HALF, x + textWidth(p.item.name), p.y + LABEL_HALF, 'label', p.item.id);
+  }
+  function phaseLabels(phases, X, left) {
+    var ends = {}, out = [];
+    phases.slice().sort(function (a, b) { return a[1].y - b[1].y || a[0].start - b[0].start; }).forEach(function (pb) {
+      var item = pb[0], b = pb[1], x0 = left === undefined ? X(item.start) : Math.max(X(item.start), left);
+      var x = Math.max(x0 + 8, (ends[b.id] === undefined ? -Infinity : ends[b.id]) + 12);
+      var w = item.name.length * PHASE_CHAR;
+      ends[b.id] = x + w;
+      out.push([item, b, box(x, b.y + 7, x + w, b.y + 18, 'phase', item.id)]);
+    });
+    return out;
+  }
+  function obstacles(placed, phaseBoxes, G) {
+    var found = [];
+    Object.keys(placed).forEach(function (id) {
+      var p = placed[id];
+      if (ixHidden(p.item)) return;
+      found.push(markBox(p), labelBox(p, G));
+    });
+    return found.concat(phaseBoxes);
+  }
+  function segments(points, pad) {
+    var out = [];
+    for (var n = 1; n < points.length; n++) {
+      var a = points[n - 1], b = points[n];
+      out.push(box(Math.min(a[0], b[0]) - pad, Math.min(a[1], b[1]) - pad, Math.max(a[0], b[0]) + pad, Math.max(a[1], b[1]) + pad));
     }
-    var mid = ay + (by >= ay ? ROW / 2 : -ROW / 2);
-    return 'M' + ax.toFixed(1) + ' ' + ay.toFixed(1) + 'H' + (ax + 8).toFixed(1) + 'V' + mid.toFixed(1) +
-      'H' + (bx - 10).toFixed(1) + 'V' + by.toFixed(1) + 'H' + (bx - 1).toFixed(1);
+    return out;
+  }
+  function collisions(points, walls) {
+    var count = 0;
+    segments(points, 1.5).forEach(function (s) { walls.forEach(function (w) { if (hits(s, w)) count++; }); });
+    return count;
+  }
+  function tidy(points) {
+    var out = [];
+    points.forEach(function (pt) {
+      var last = out[out.length - 1];
+      if (last && Math.abs(last[0] - pt[0]) < 0.01 && Math.abs(last[1] - pt[1]) < 0.01) return;
+      if (out.length >= 2) {
+        var a = out[out.length - 2], b = last;
+        if ((Math.abs(a[0] - b[0]) < 0.01 && Math.abs(b[0] - pt[0]) < 0.01) ||
+            (Math.abs(a[1] - b[1]) < 0.01 && Math.abs(b[1] - pt[1]) < 0.01)) { out[out.length - 1] = pt; return; }
+      }
+      out.push(pt);
+    });
+    return out;
+  }
+  /* The plain elbow when nothing is in its way; otherwise leave `a` between its bar and its
+   * name (or from a marker's top or bottom), run along the free channel between rows, cross
+   * rows where no bar or name is, and come into `b` from its left. */
+  function route(a, b, blocks) {
+    var walls = (blocks || []).filter(function (o) { return !(o.kind === 'mark' && (o.id === a.item.id || o.id === b.item.id)); });
+    var ay = a.y, by = b.y, bx = b.x0, xe = bx - 10, down = by >= ay;
+    var cy1 = down ? ay + LANE_GAP : ay - LANE_GAP;
+    var cy2 = by !== ay ? (by > ay ? by - LANE_GAP : by + LANE_GAP) : cy1;
+    var start, xs;
+    if (a.item.point) {
+      var mark = markBox(a);
+      xs = (a.x0 + a.x1) / 2;
+      start = [[xs, down ? mark.y1 : mark.y0]];
+    } else {
+      var ax = a.x1;
+      xs = ax + 3;
+      start = [[ax, ay]];
+      if (ay === by && bx - ax >= 14) {
+        var straight = [[ax, ay], [bx - 1, by]];
+        if (!collisions(straight, walls)) return straight;
+      }
+      if (bx - ax >= 14) {
+        var mx = Math.max(ax + 6, bx - 10), elbow = [[ax, ay], [mx, ay], [mx, by], [bx - 1, by]];
+        if (!collisions(elbow, walls)) return tidy(elbow);
+      }
+      start.push([xs, ay]);
+    }
+    var lo = Math.min(cy1, cy2), hi = Math.max(cy1, cy2);
+    var band = walls.filter(function (o) { return o.y1 > lo && o.y0 < hi; });
+    var xv = xe;
+    if (band.length) {
+      var options = [xe, xs];
+      band.forEach(function (o) { options.push(o.x0 - 4, o.x1 + 4); });
+      var best = null, bestCost = null;
+      options.forEach(function (x) {
+        if (!band.every(function (o) { return !(o.x0 - 2 < x && x < o.x1 + 2); })) return;
+        var cost = [Math.abs(xs - x) + Math.abs(x - xe), Math.abs(x - xe)];
+        if (best === null || cost[0] < bestCost[0] || (cost[0] === bestCost[0] && cost[1] < bestCost[1])) { best = x; bestCost = cost; }
+      });
+      if (best !== null) xv = best;
+    }
+    return tidy(start.concat([[xs, cy1], [xv, cy1], [xv, cy2], [xe, cy2], [xe, by], [bx - 1, by]]));
+  }
+  function pathOf(points) {
+    var x = points[0][0], y = points[0][1], out = 'M' + x.toFixed(1) + ' ' + y.toFixed(1);
+    for (var n = 1; n < points.length; n++) {
+      var px = points[n][0], py = points[n][1];
+      out += Math.abs(py - y) < 0.01 ? 'H' + px.toFixed(1) : 'V' + py.toFixed(1);
+      x = px; y = py;
+    }
+    return out;
   }
 
   // ---- drawing ------------------------------------------------------------------------------------
@@ -170,6 +302,8 @@
     o = o || {};
     var pal = PALETTES[theme()], full = !!o.full;
     var list = items.filter(visible), lanes = visibleLanes();
+    // the export leaves out what the reader hid; the live view draws it for the helper to hide
+    if (full) list = list.filter(function (i) { return !ixHidden(i); });
     var G = full ? 168 : gutter(), ppd = S.ppd;
     var unit = tickUnit(ppd);
     var left = full ? floorUnit(FIRST, unit) : S.t0;
@@ -181,6 +315,8 @@
     var head = full ? HEADER : 0, top = head + AXIS;
     function X(d) { return G + (d - left) * ppd; }
     var L = layout(list, X, lanes.map(function (l) { return l.id; }), top);
+    var PL = phaseLabels(L.phases, X, full ? undefined : G);
+    var blocks = obstacles(L.placed, PL.filter(function (n) { return !ixHidden(n[0]); }).map(function (n) { return n[2]; }), G);
     if (full) W = Math.max(W, L.right + 16);
     var bottom = L.boxes.length ? L.boxes[L.boxes.length - 1].y + L.boxes[L.boxes.length - 1].height : top;
     if (!full) S.sy = Math.max(0, Math.min(S.sy, bottom - H + 8));
@@ -224,39 +360,47 @@
       el('line', { x1: X(day), y1: top - AXIS, x2: X(day), y2: Math.max(bottom, H - shift), stroke: isMajor ? pal.major : pal.grid }, inner);
       day = nextUnit(day, unit);
     }
-    L.phases.forEach(function (pb) {
-      var p = pb[0], b = pb[1], color = lanesById[p.lane].color, x0 = X(p.start), x1 = X(p.end + 1);
-      var g = el('g', { 'class': 'item phase' + (inChain(c, p.id) ? '' : ' dim') + (p.id === S.selected ? ' sel' : ''), 'data-id': p.id }, inner);
+    PL.forEach(function (pl) {
+      var p = pl[0], b = pl[1], color = lanesById[p.lane].color, x0 = X(p.start), x1 = X(p.end + 1);
+      var g = el('g', Object.assign({ 'class': 'item phase' + (inChain(c, p.id) ? '' : ' dim') + (p.id === S.selected ? ' sel' : ''), 'data-id': p.id },
+        full ? {} : ixItem(p)), inner);
       el('rect', { x: x0, y: b.y + 3, width: x1 - x0, height: b.height - 6, rx: 6, fill: color, 'fill-opacity': 0.12,
         stroke: color, 'stroke-opacity': p.id === S.selected ? 1 : 0.55, 'stroke-dasharray': '4 3', 'stroke-width': p.id === S.selected ? 2 : 1 }, g);
-      el('text', { x: Math.max(x0, G) + 8, y: b.y + 15, 'font-size': 10, 'font-weight': 700, 'letter-spacing': 0.8, fill: color }, g, p.name.toUpperCase());
+      el('text', { x: pl[2].x0, y: b.y + 15, 'font-size': 10, 'font-weight': 700, 'letter-spacing': 0.8, fill: color }, g, p.name.toUpperCase());
     });
     var deps = el('g', { 'class': 'deps', fill: 'none', stroke: pal.dep, 'stroke-width': 1.3 }, inner);
     list.forEach(function (item) {
       item.depends_on.forEach(function (d) {
         var a = L.placed[d], b = L.placed[item.id];
         if (!a || !b) return;
-        var on = edgeOn(c, d, item.id);
-        el('path', { d: depPath(a, b), 'stroke-linejoin': 'round', 'class': on ? 'on' : c ? 'dim' : '',
+        if (full && depsHidden()) return;
+        var on = edgeOn(c, d, item.id), path = pathOf(route(a, b, blocks)), wrap = deps;
+        if (!full) {
+          // the arrow and a wide invisible hit line hover and hide together
+          wrap = el('g', { 'class': 'dep', 'data-ix-from': d, 'data-ix-to': item.id, 'data-ix-cat': 'deps',
+            'data-ix-label': byId[item.id].name, 'data-ix-info': 'depends on ' + byId[d].name }, deps);
+          el('path', { d: path, 'class': 'hit', stroke: 'transparent', 'stroke-width': 9 }, wrap);
+        }
+        el('path', { d: path, 'stroke-linejoin': 'round', 'class': on ? 'on' : c ? 'dim' : '',
           stroke: on ? pal.accent : null, 'stroke-width': on ? 2.2 : null,
-          'marker-end': on ? 'url(#tl-arrow-on)' : 'url(#tl-arrow)', 'data-from': d, 'data-to': item.id }, deps);
+          'marker-end': on ? 'url(#tl-arrow-on)' : 'url(#tl-arrow)', 'data-from': d, 'data-to': item.id }, wrap);
       });
     });
-    Object.keys(L.placed).forEach(function (id) { drawItem(inner, L.placed[id], pal, c, G); });
+    Object.keys(L.placed).forEach(function (id) { drawItem(inner, L.placed[id], pal, c, G, full); });
 
-    // lane labels on an opaque gutter
-    var gut = el('g', { transform: 'translate(0 ' + shift + ')' }, svg);
+    // lane labels on an opaque gutter; each lane is a collapsible group in the live view
+    var gut = el('g', { transform: 'translate(0 ' + shift + ')', 'class': 'gutter' }, svg);
     el('rect', { x: 0, y: top, width: G - 8, height: Math.max(bottom, H - shift) - top, fill: pal.bg }, gut);
     L.boxes.forEach(function (b, n) {
-      el('rect', { x: 0, y: b.y, width: G - 8, height: b.height, fill: n % 2 ? pal.band2 : pal.band }, gut);
-    });
-    el('line', { x1: G - 8, y1: top, x2: G - 8, y2: Math.max(bottom, H - shift), stroke: pal.grid }, gut);
-    L.boxes.forEach(function (b) {
       var lane = lanesById[b.id], room = G - 44, name = lane.name;
       if (textWidth(name, 13) > room) name = name.slice(0, Math.max(1, Math.floor(room / (CHAR * 13 / 12)) - 1)) + '…';
-      el('rect', { x: 16, y: b.y + 10, width: 4, height: b.height - 20, rx: 2, fill: lane.color }, gut);
-      el('text', { x: 28, y: b.y + 24, 'font-size': 13, 'font-weight': 600, fill: pal.ink }, gut, name);
+      var lg = full ? gut : el('g', { 'class': 'lane-label', 'data-lane': b.id, 'data-ix-group': laneGroup[b.id],
+        'data-ix-label': lane.name }, gut);
+      el('rect', { x: 0, y: b.y, width: G - 8, height: b.height, fill: n % 2 ? pal.band2 : pal.band }, lg);
+      el('rect', { x: 16, y: b.y + 10, width: 4, height: b.height - 20, rx: 2, fill: lane.color }, lg);
+      el('text', { x: 28, y: b.y + 24, 'font-size': 13, 'font-weight': 600, fill: pal.ink }, lg, name);
     });
+    el('line', { x1: G - 8, y1: top, x2: G - 8, y2: Math.max(bottom, H - shift), stroke: pal.grid }, gut);
 
     // axis on top
     var axis = el('g', { 'class': 'axis', 'font-size': 11, fill: pal.muted }, svg);
@@ -289,13 +433,24 @@
       }
     }
     if (full) legend(svg, pal, bottom);
-    return { svg: svg, layout: L, width: W, height: height };
+    return { svg: svg, layout: L, width: W, height: height, X: X, G: G, shift: shift, phases: PL, blocks: blocks };
   }
 
-  function drawItem(parent, p, pal, c, G) {
+  // data-ix-* for the helper: legend category (status), lane group, tooltip title and lines
+  function ixItem(item) {
+    var lines = [];
+    if (item.point) lines.push(fmt(item.start));
+    else lines.push(fmt(item.start) + ' → ' + fmt(item.end));
+    if (item.owner) lines.push('Owner: ' + item.owner);
+    lines.push(LABELS[item.status] + (item.point || !item.progress ? '' : ' · ' + item.progress + '%') + ' · ' + lanesById[item.lane].name);
+    return { 'data-ix-node': item.id, 'data-ix-cat': item.status, 'data-ix-in': laneGroup[item.lane],
+      'data-ix-label': item.name, 'data-ix-info': lines.join('\n') };
+  }
+
+  function drawItem(parent, p, pal, c, G, full) {
     var item = p.item, color = pal[item.status], sel = item.id === S.selected;
-    var g = el('g', { 'class': 'item ' + item.kind + ' st-' + item.status + (inChain(c, item.id) ? '' : ' dim') + (sel ? ' sel' : ''),
-      'data-id': item.id }, parent);
+    var g = el('g', Object.assign({ 'class': 'item ' + item.kind + ' st-' + item.status + (inChain(c, item.id) ? '' : ' dim') + (sel ? ' sel' : ''),
+      'data-id': item.id }, full ? {} : ixItem(item)), parent);
     el('title', {}, g, item.name);
     var cx = (p.x0 + p.x1) / 2, cy = p.y;
     if (sel) el('rect', { x: p.x0 - 5, y: cy - BAR / 2 - 5, width: Math.max(26, p.x1 - p.x0 + 10), height: BAR + 10, rx: 8,
@@ -303,14 +458,14 @@
     if (item.kind === 'milestone') {
       el('path', { d: 'M' + cx + ' ' + (cy - 8) + 'L' + (cx + 8) + ' ' + cy + 'L' + cx + ' ' + (cy + 8) + 'L' + (cx - 8) + ' ' + cy + 'Z',
         fill: color, stroke: pal.bg, 'stroke-width': 1.5 }, g);
-      el('text', { x: cx + 12, y: cy + 4, 'font-size': 12, fill: pal.ink }, g, item.name);
+      el('text', { x: labelX(p, G), y: cy + 4, 'font-size': 12, fill: pal.ink }, g, item.name);
       return;
     }
     if (item.kind === 'release') {
       el('line', { x1: cx, y1: cy - 10, x2: cx, y2: cy + 10, stroke: color, 'stroke-width': 2 }, g);
       el('path', { d: 'M' + cx + ' ' + (cy - 10) + 'H' + (cx + 11) + 'L' + (cx + 8) + ' ' + (cy - 5.5) + 'L' + (cx + 11) + ' ' + (cy - 1) + 'H' + cx + 'Z', fill: color }, g);
       el('circle', { cx: cx, cy: cy + 10, r: 2.2, fill: color }, g);
-      el('text', { x: cx + 14, y: cy + 4, 'font-size': 12, 'font-weight': 600, fill: pal.ink }, g, item.name);
+      el('text', { x: labelX(p, G), y: cy + 4, 'font-size': 12, 'font-weight': 600, fill: pal.ink }, g, item.name);
       return;
     }
     var w = Math.max(2, p.x1 - p.x0), y = cy - BAR / 2;
@@ -318,9 +473,7 @@
       'stroke-dasharray': item.status === 'blocked' ? '4 3' : null, 'class': 'bar' }, g);
     if (item.progress > 0) el('rect', { x: p.x0, y: y, width: w * item.progress / 100, height: BAR, rx: 5, fill: color, 'fill-opacity': 0.5, 'class': 'progress' }, g);
     if (w > 14) el('rect', { x: p.x0 + 3, y: y + 4, width: 3, height: BAR - 8, rx: 1.5, fill: lanesById[item.lane].color }, g);
-    // a bar that starts left of the view keeps its name in sight, inside the bar
-    if (p.inside) el('text', { x: Math.max(p.x0 + 10, Math.min(G + 8, p.x1 - textWidth(item.name) - 10)), y: cy + 4, 'font-size': 12, 'font-weight': 600, fill: pal.ink }, g, item.name);
-    else el('text', { x: p.x1 + 6, y: cy + 4, 'font-size': 12, fill: pal.ink }, g, item.name);
+    el('text', { x: labelX(p, G), y: cy + 4, 'font-size': 12, 'font-weight': p.inside ? 600 : null, fill: pal.ink }, g, item.name);
   }
 
   function legend(svg, pal, bottom) {
@@ -346,9 +499,10 @@
     el('text', { x: x + 14, y: y }, g, 'Today');
   }
 
-  var last = null, queued = false;
+  var last = null, queued = false, drawnSig = '';
   function render() {
     queued = false;
+    drawnSig = ixSig();
     var out = draw();
     last = out;
     stage.replaceChildren(out.svg);
@@ -356,37 +510,56 @@
     document.querySelectorAll('[data-level]').forEach(function (b) {
       b.setAttribute('aria-pressed', String(b.getAttribute('data-level') === unit));
     });
+    if (ix) {
+      ix.refresh();
+      placeFolds(out);
+      ix.showZoom(S.ppd / fitPpd());
+    }
   }
   function schedule() { if (!queued) { queued = true; window.requestAnimationFrame(render); } }
+  // the helper puts a lane's fold at the top right of its gutter label; sit it under the name
+  function placeFolds(out) {
+    out.layout.boxes.forEach(function (b) {
+      var fold = stage.querySelector('.ix-fold[data-ix-fold="' + laneGroup[b.id] + '"]');
+      if (fold) fold.setAttribute('transform', 'translate(28,' + (b.y + 27) + ')');
+    });
+  }
 
   // ---- view: fit, zoom, pan, now --------------------------------------------------------------------
   function plotWidth() { return Math.max(40, view.clientWidth - gutter() - 16); }
-  function fit() {
+  function fitPpd() {
     var span = Math.max(1, LAST - FIRST), pad = Math.max(1, span * 0.03), reserve = 0;
     // leave room for the names of milestones and releases near the end
     items.forEach(function (i) {
       if (i.point && i.end >= LAST - span * 0.2) reserve = Math.max(reserve, 16 + textWidth(i.name));
     });
     reserve = Math.min(reserve, plotWidth() * 0.35);
-    S.ppd = Math.min(MAX_PPD, Math.max(MIN_PPD, (plotWidth() - reserve) / (span + 2 * pad)));
-    S.t0 = FIRST - pad; S.sy = 0;
+    return Math.min(MAX_PPD, Math.max(MIN_PPD, (plotWidth() - reserve) / (span + 2 * pad)));
+  }
+  function fit() {
+    var span = Math.max(1, LAST - FIRST), pad = Math.max(1, span * 0.03);
+    S.ppd = fitPpd();
+    S.t0 = FIRST - pad; S.sy = 0; S.fitted = true;
     render();
   }
-  function zoomTo(ppd, px) {
-    var G = gutter(), anchor = px === undefined ? G + plotWidth() / 2 : Math.max(G, px);
+  /* now: draw at once (buttons, keys); otherwise on the next frame (wheel, pinch) */
+  function zoomTo(ppd, px, now) {
+    var G = gutter(), anchor = px === undefined || px === null ? G + plotWidth() / 2 : Math.max(G, px);
     var day = S.t0 + (anchor - G) / S.ppd;
     S.ppd = Math.min(MAX_PPD, Math.max(MIN_PPD, ppd));
     S.t0 = day - (anchor - G) / S.ppd;
+    S.fitted = false;
     clampPan();
-    schedule();
+    if (now) render(); else schedule();
   }
   function clampPan() {
     var days = plotWidth() / S.ppd;
     S.t0 = Math.max(FIRST - days * 0.75, Math.min(S.t0, LAST - days * 0.25));
   }
-  function panBy(dx, dy) { S.t0 -= dx / S.ppd; S.sy -= dy; clampPan(); schedule(); }
+  function panBy(dx, dy) { S.t0 -= dx / S.ppd; S.sy -= dy; S.fitted = false; clampPan(); schedule(); }
   function goNow() {
     S.t0 = todayDay() + 0.5 - plotWidth() / 2 / S.ppd;
+    S.fitted = false;
     render();
   }
 
@@ -396,7 +569,7 @@
     if (!/^https:\/\/[^\s"'<>]+$/.test(url || '')) return;
     if (window.parent !== window) {
       window.parent.postMessage({ type: 'uml-mcp/open-link', url: url }, '*');
-      if (hostBridge) return;
+      if (UmlInteract.bridged) return;
     }
     window.open(url, '_blank', 'noopener,noreferrer');
   }
@@ -418,6 +591,9 @@
     var item = byId[id];
     if (!item) return;
     if (!visible(item)) { S.lane = ''; S.owner = ''; S.status = ''; syncFilters(); }
+    // bring back a status or lane the reader hid, so the selection is on screen
+    if (ix && ix.hiddenCats.has(item.status)) ix.setCat(item.status, true);
+    if (ix && ix.collapsed.has(laneGroup[item.lane])) ix.setCollapsed(laneGroup[item.lane], false);
     S.selected = id;
     var lane = lanesById[item.lane];
     var close = h('button', '×', 'close'); close.type = 'button'; close.setAttribute('aria-label', 'Close');
@@ -459,14 +635,28 @@
     var a = item.start, b = item.end + 1, days = plotWidth() / S.ppd;
     if (b - a > days) S.ppd = Math.max(MIN_PPD, plotWidth() / ((b - a) * 1.2));
     days = plotWidth() / S.ppd;
-    if (a < S.t0 || b > S.t0 + days) S.t0 = (a + b) / 2 - days / 2;
+    if (a < S.t0 || b > S.t0 + days) { S.t0 = (a + b) / 2 - days / 2; S.fitted = false; }
   }
   function clear() { S.selected = null; card.hidden = true; card.replaceChildren(); render(); }
 
-  // ---- pointer: pan, pinch, click, wheel -----------------------------------------------------------
+  // ---- pointer: pan, pinch, click, wheel (the time scale is this page's own engine) ---------------
+  // a click on a phase's open body selects it (the band only takes the pointer at its edge,
+  // so hovering inside a phase reaches the items and the lane)
+  function phaseAt(clientX, clientY) {
+    if (!last) return null;
+    var r = view.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
+    if (x < last.G || y < AXIS) return null;
+    var hit = null;
+    last.phases.forEach(function (pl) {
+      var p = pl[0], b = pl[1];
+      if (ixHidden(p)) return;
+      if (x >= last.X(p.start) && x <= last.X(p.end + 1) && y - last.shift >= b.y + 3 && y - last.shift <= b.y + b.height - 3) hit = p.id;
+    });
+    return hit;
+  }
   var pointers = {}, moved = 0, pinch = null;
   view.addEventListener('pointerdown', function (e) {
-    if (card.contains(e.target)) return;
+    if (card.contains(e.target) || (e.target.closest && e.target.closest('.ix-ui'))) return;
     view.setPointerCapture(e.pointerId);
     pointers[e.pointerId] = [e.clientX, e.clientY];
     var ids = Object.keys(pointers);
@@ -485,11 +675,17 @@
       var d = Math.hypot(p[0] - q[0], p[1] - q[1]);
       moved += 10;
       zoomTo(pinch.ppd * d / Math.max(1, pinch.d), (p[0] + q[0]) / 2 - r.left);
+      e.stopImmediatePropagation();
       return;
     }
     var dx = e.clientX - prev[0], dy = e.clientY - prev[1];
     moved += Math.abs(dx) + Math.abs(dy);
-    if (moved > 4) panBy(dx, dy);
+    if (moved > 4) {
+      // no hover tooltip while dragging
+      if (ix) ix.clearHover();
+      e.stopImmediatePropagation();
+      panBy(dx, dy);
+    }
   });
   function up(e) {
     var was = pointers[e.pointerId];
@@ -499,23 +695,23 @@
     if (!was || moved > 4 || e.type === 'pointercancel') return;
     var hit = e.target && e.target.closest ? e.target.closest('.item') : null;
     if (!hit) { var under = document.elementFromPoint(e.clientX, e.clientY); hit = under && under.closest ? under.closest('.item') : null; }
-    if (hit) select(hit.getAttribute('data-id'), false); else if (S.selected) clear();
+    var id = hit ? hit.getAttribute('data-id') : phaseAt(e.clientX, e.clientY);
+    if (id) select(id, false); else if (S.selected) clear();
   }
   view.addEventListener('pointerup', up);
   view.addEventListener('pointercancel', up);
   view.addEventListener('wheel', function (e) {
+    if (e.target.closest && e.target.closest('#card')) return;
     e.preventDefault();
     var r = view.getBoundingClientRect();
     if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { panBy(-(e.deltaX || e.deltaY), 0); return; }
     zoomTo(S.ppd * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left);
   }, { passive: false });
+  // + - 0 and Esc come from the helper; arrows pan in time and through the lanes
   document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target && /^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
-    if (e.key === 'Escape') { if (S.selected) clear(); }
-    else if (e.key === '+' || e.key === '=') zoomTo(S.ppd * 1.4);
-    else if (e.key === '-') zoomTo(S.ppd / 1.4);
-    else if (e.key === '0') fit();
-    else if (e.key === 'ArrowLeft') panBy(80, 0);
+    if (e.key === 'ArrowLeft') panBy(80, 0);
     else if (e.key === 'ArrowRight') panBy(-80, 0);
     else if (e.key === 'ArrowUp') panBy(0, 60);
     else if (e.key === 'ArrowDown') panBy(0, -60);
@@ -525,18 +721,21 @@
 
   // ---- toolbar ------------------------------------------------------------------------------------------
   document.querySelectorAll('[data-level]').forEach(function (b) {
-    b.addEventListener('click', function () { zoomTo(LEVELS[b.getAttribute('data-level')]); });
+    b.addEventListener('click', function () { zoomTo(LEVELS[b.getAttribute('data-level')], undefined, true); });
   });
-  document.getElementById('zin').addEventListener('click', function () { zoomTo(S.ppd * 1.5); });
-  document.getElementById('zout').addEventListener('click', function () { zoomTo(S.ppd / 1.5); });
-  document.getElementById('fit').addEventListener('click', fit);
   document.getElementById('now').addEventListener('click', goNow);
   var themeBtn = document.getElementById('theme');
   function themeLabel() { themeBtn.textContent = theme() === 'dark' ? 'Light' : 'Dark'; }
+  var CATS = Object.keys(LABELS).map(function (k) { return { key: k, label: LABELS[k] }; })
+    .concat([{ key: 'deps', label: 'Dependency arrows' }]);
+  function catColors() {
+    var pal = PALETTES[theme()];
+    CATS.forEach(function (c) { c.color = c.key === 'deps' ? pal.dep : pal[c.key]; });
+  }
   themeBtn.addEventListener('click', function () {
     root.setAttribute('data-theme', theme() === 'dark' ? 'light' : 'dark');
     root.setAttribute('data-auto', '0');
-    themeLabel(); render();
+    themeLabel(); catColors(); render();
   });
   var filters = { lane: document.getElementById('f-lane'), owner: document.getElementById('f-owner'), status: document.getElementById('f-status') };
   function syncFilters() { Object.keys(filters).forEach(function (k) { filters[k].value = S[k]; }); }
@@ -549,94 +748,102 @@
     });
   });
 
-  // ---- export -------------------------------------------------------------------------------------------
-  function fileName(ext) {
-    return ((TL.title || 'timeline').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'timeline') + '.' + ext;
-  }
-  function download(content, type, name) {
-    var blob = content instanceof Blob ? content : new Blob([content], { type: type });
-    if (hostBridge) {
-      var reader = new FileReader();
-      reader.onload = function () {
-        window.parent.postMessage({ type: 'uml-mcp/plugin-download', filename: name, mime_type: type,
-          blob: String(reader.result).split(',')[1] }, '*');
-      };
-      reader.readAsDataURL(blob);
-      return;
-    }
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-  }
+  // ---- exports: the whole timeline (title, axis, every lane, legend) at the current zoom ----------
   function svgText() {
     var out = draw({ full: true });
-    return { text: '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(out.svg), width: out.width, height: out.height };
-  }
-  function pngBlob(done) {
-    var s = svgText(), scale = Math.min(2, 8192 / Math.max(s.width, s.height));
-    var img = new Image();
-    img.onload = function () {
-      var canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(s.width * scale));
-      canvas.height = Math.max(1, Math.round(s.height * scale));
-      var ctx = canvas.getContext('2d');
-      ctx.scale(scale, scale);
-      ctx.drawImage(img, 0, 0, s.width, s.height);
-      canvas.toBlob(done, 'image/png');
-    };
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.text);
-  }
-  function htmlText() {
-    var doc = root.cloneNode(true);
-    doc.removeAttribute('data-embedded');
-    doc.setAttribute('data-theme', theme());
-    doc.setAttribute('data-auto', '0');
-    doc.querySelector('#stage').replaceChildren();
-    var c = doc.querySelector('#card'); c.replaceChildren(); c.setAttribute('hidden', '');
-    var menu = doc.querySelector('details.menu'); if (menu) menu.removeAttribute('open');
-    doc.querySelectorAll('[style]').forEach(function (n) { n.removeAttribute('style'); });
-    doc.querySelectorAll('select').forEach(function (s) { s.querySelectorAll('option').forEach(function (o) { o.removeAttribute('selected'); }); });
-    return '<!doctype html>\n' + doc.outerHTML;
-  }
-  var menu = document.querySelector('details.menu');
-  function closeMenu() { if (menu) menu.removeAttribute('open'); }
-  document.getElementById('save').addEventListener('click', function () { closeMenu(); download(svgText().text, 'image/svg+xml', fileName('svg')); });
-  document.getElementById('png').addEventListener('click', function () { closeMenu(); pngBlob(function (b) { if (b) download(b, 'image/png', fileName('png')); }); });
-  document.getElementById('html').addEventListener('click', function () { closeMenu(); download(htmlText(), 'text/html', fileName('html')); });
-
-  if (window.parent !== window) {
-    window.addEventListener('message', function (event) {
-      if (event.source !== window.parent || !event.data) return;
-      if (event.data.type === 'uml-mcp/plugin-bridge-ready') { hostBridge = true; return; }
-      if (event.data.type !== 'uml-mcp/plugin-export') return;
-      var id = { svg: 'save', png: 'png', html: 'html' }[event.data.format];
-      var control = id && document.getElementById(id);
-      if (control) control.click();
-    });
-    window.parent.postMessage({ type: 'uml-mcp/plugin-ready', exports: ['svg', 'png', 'html'] }, '*');
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(out.svg);
   }
 
-  var lastW = 0;
+  // ---- the shared controls --------------------------------------------------------------------------------
+  var pendingSelect = null;
+  render();
+  catColors();
+  ix = UmlInteract.create({
+    main: view,
+    content: function () { return stage.querySelector('svg'); },
+    toolbar: document.querySelector('.toolbar'),
+    name: TL.title || 'timeline',
+    cats: CATS,
+    catsTitle: 'Status and arrows',
+    groupsTitle: 'Lanes',
+    engine: {
+      zoomBy: function (f, px) { zoomTo(S.ppd * f, px, true); },
+      fit: fit,
+      reset: fit,
+      scale: function () { return S.ppd / fitPpd(); },
+      saveView: function () { return { ppd: S.ppd, t0: S.t0, sy: S.sy, fitted: !!S.fitted }; },
+      loadView: function (v) {
+        if (!v || v.fitted) { S.fitted = true; return; }
+        S.ppd = Math.min(MAX_PPD, Math.max(MIN_PPD, +v.ppd || S.ppd));
+        S.t0 = isFinite(+v.t0) ? +v.t0 : S.t0;
+        S.sy = Math.max(0, +v.sy || 0);
+        S.fitted = false;
+      }
+    },
+    svgText: svgText,
+    save: function () { return { lane: S.lane, owner: S.owner, status: S.status, selected: S.selected }; },
+    restore: function (extra) {
+      if (!extra) return;
+      ['lane', 'owner', 'status'].forEach(function (k) {
+        var v = String(extra[k] || '');
+        if ([].some.call(filters[k].options, function (o) { return o.value === v; })) S[k] = v;
+      });
+      syncFilters();
+      if (extra.selected && byId[extra.selected]) pendingSelect = extra.selected;
+    },
+    // a hidden status or a collapsed lane re-packs the rows, so redraw when they change
+    onChange: function () { if (ix && ixSig() !== drawnSig) render(); },
+    onReset: function () {
+      S.lane = ''; S.owner = ''; S.status = ''; syncFilters();
+      S.selected = null; card.hidden = true; card.replaceChildren();
+    },
+    onEscape: function () { if (S.selected) clear(); },
+    // the lanes of the lit items stay lit too
+    onHover: function () {
+      stage.querySelectorAll('[data-ix-node].ix-rel').forEach(function (n) {
+        var lane = stage.querySelector('[data-ix-group="' + n.getAttribute('data-ix-in') + '"]');
+        if (lane) lane.classList.add('ix-rel');
+      });
+    }
+  });
+  document.querySelectorAll('footer .chip[data-status]').forEach(function (chip) {
+    ix.bindLegend(chip, chip.getAttribute('data-status'));
+  });
+  themeLabel();
+  catColors();
+  if (S.fitted) fit(); else render();
+  if (pendingSelect) select(pendingSelect, false);
+
+  var lastW = view.clientWidth;
   window.addEventListener('resize', function () {
     if (Math.abs(view.clientWidth - lastW) > 1 && !S.selected && S.fitted) fit(); else schedule();
     lastW = view.clientWidth;
   });
-  themeLabel();
-  fit();
-  S.fitted = true;
-  lastW = view.clientWidth;
-  ['zin', 'zout'].forEach(function (id) { document.getElementById(id).addEventListener('click', function () { S.fitted = false; }); });
-  view.addEventListener('wheel', function () { S.fitted = false; });
-  document.getElementById('fit').addEventListener('click', function () { S.fitted = true; });
   document.body.setAttribute('data-ready', '1');
 
   window.__timeline = {
     state: S, select: select, clear: clear, fit: fit, zoomTo: zoomTo, goNow: goNow, panBy: panBy,
-    draw: draw, svgText: function () { return svgText().text; }, htmlText: htmlText, levels: LEVELS,
-    tickUnit: tickUnit, today: todayDay, get last() { return last; }
+    draw: draw, svgText: svgText, htmlText: function () { return ix.htmlText(); }, levels: LEVELS,
+    tickUnit: tickUnit, today: todayDay, ix: ix, route: route, labelBox: labelBox, markBox: markBox,
+    get last() { return last; },
+    /* every label, mark and arrow segment of the current drawing, in drawing coordinates */
+    geometry: function (full) {
+      var out = full ? draw({ full: true }) : last, L = out.layout, g = { labels: [], marks: [], arrows: [] };
+      Object.keys(L.placed).forEach(function (id) {
+        var p = L.placed[id];
+        if (ixHidden(p.item)) return;
+        g.marks.push(markBox(p));
+        g.labels.push(labelBox(p, out.G));
+      });
+      out.phases.forEach(function (pl) { if (!ixHidden(pl[0])) g.labels.push(pl[2]); });
+      items.forEach(function (item) {
+        item.depends_on.forEach(function (d) {
+          var a = L.placed[d], b = L.placed[item.id];
+          if (!a || !b || ixHidden(a.item) || ixHidden(b.item)) return;
+          g.arrows.push({ from: d, to: item.id, points: route(a, b, out.blocks) });
+        });
+      });
+      return g;
+    }
   };
 })();

@@ -26,7 +26,10 @@ from uml_mcp_plugin_trace.spec import (
     parse,
 )
 from uml_mcp_plugin_trace.svg import (
+    MSG,
+    Box,
     fit,
+    flow_layout,
     flow_svg,
     fmt_cost,
     fmt_ms,
@@ -442,6 +445,87 @@ def test_flow_handles_sub_agents_errors_and_many_tools():
     # without a single root agent, there is a plain Agent lane
     two_roots = parse(json.dumps(steps(step("a"), step("b", 5, 9))))
     assert lanes_of(two_roots)[0][0].name == "Agent"
+
+
+def _crowded() -> str:
+    """Errors, retries, nested sub-agents, many tools and long names in one trace."""
+    long = "a rather long step name that cannot possibly fit between two lanes"
+    rows = [
+        step("root", 0, 100, kind="subagent"),
+        step("ask", 0, 1, kind="user", parent="root", name=long),
+        step("sub", 1, 50, kind="subagent", parent="root", name=long),
+        step("inner", 2, 40, kind="subagent", parent="sub"),
+        step("deep", 3, 30, kind="llm", parent="inner", status="retry", name=long),
+    ]
+    rows += [
+        step(f"t{i}", 5 + i, 6 + i, parent="sub", tool=f"tool{i}", status="error")
+        for i in range(8)
+    ]
+    rows += [
+        step("oops", 60, 61, kind="error", parent="root", name=long),
+        step("think", 70, 80, kind="llm", parent="root", name=long, status="error"),
+        step("bye", 90, 100, kind="reply", parent="root", name=long),
+    ]
+    return json.dumps(steps(*rows))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [EXAMPLE, OTEL_EXAMPLE, TEMPLATE, _crowded()],
+    ids=["rag", "otel", "template", "crowded"],
+)
+def test_flow_labels_never_touch_arrows_marks_boxes_or_each_other(source):
+    layout = flow_layout(parse(source))
+    labels, obstacles, notes = [], list(layout.lane_boxes()), []
+    for msg in layout.messages:
+        band = Box(0, msg.top, layout.width, msg.top + MSG)
+        for label in msg.labels:
+            box = label.box.moved(msg.top)
+            assert band.holds(box), (msg.step.id, label.text)
+            labels.append((msg.step.id, label, box))
+        obstacles += [b.moved(msg.top) for b in msg.obstacles()]
+        notes += [(msg.step.id, b.moved(msg.top)) for b in msg.notes]
+    assert labels
+    for i, (sid, label, box) in enumerate(labels):
+        for other_id, other, other_box in labels[i + 1 :]:
+            assert not box.hits(other_box), (sid, label.text, other_id, other.text)
+        for b in obstacles:
+            assert not box.hits(b), (sid, label.text, b)
+        for owner, note in notes:
+            if owner == sid and label.inside:
+                assert note.holds(box), (sid, label.text)
+            else:
+                assert not box.hits(note), (sid, label.text, owner)
+
+
+def test_flow_self_calls_keep_their_label_and_mark_off_the_loop():
+    from uml_mcp_plugin_trace.svg import LANE_W, _message
+
+    s = parse(json.dumps(steps(step("x", 0, 5, status="error", name="loop")))).steps[0]
+    msg = _message(s, 0, 300, 300, LANE_W)
+    assert msg.arrows[0].loop and msg.marks
+    for label in msg.labels:
+        assert all(not label.box.hits(b) for b in msg.obstacles()), label.text
+
+
+def test_page_rows_carry_the_interactivity_markup():
+    html = R.render("agent_trace", EXAMPLE, "html").content.decode()
+    assert 'data-ix-node="search" data-ix-cat="retrieval"' in html
+    assert 'data-ix-in="agent"' in html and 'data-ix-group="agent"' in html
+    assert 'class="lg" data-kind="retrieval"' in html
+    assert "UmlInteract.create" in html and ".ix-tip{" in html
+    # the page's one script is the last element, so the HTML export replays it
+    tail = html[html.rindex("<script") :]
+    assert tail.startswith("<script>") and tail.rstrip().endswith("</body></html>")
+    for gone in ('id="zin"', 'id="save"', 'id="tip"'):
+        assert gone not in html
+    # the static SVG stays free of page markup
+    svg = R.render("agent_trace", EXAMPLE, "svg").content.decode()
+    assert "data-ix" not in svg
+    spec = R.diagram_types["agent_trace"]
+    assert {"hide", "collapse", "hover", "screenshot", "export"} <= set(
+        spec.interaction_features
+    )
 
 
 def test_formatting_helpers():

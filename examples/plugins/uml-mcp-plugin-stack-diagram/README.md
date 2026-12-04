@@ -9,7 +9,7 @@ uv pip install -e examples/plugins/uml-mcp-plugin-stack-diagram
 uml-mcp plugins enable stack-diagram
 ```
 
-Restart the server. The `stack_diagram` type renders to `html` (pan, zoom, fit, light/dark toggle)
+Restart the server. The `stack_diagram` type renders to `html` (the shared pan/zoom, hide, collapse, hover and export controls, plus a light/dark toggle)
 or `svg`. It flows left to right (`LR`), right to left (`RL`), top down (`TB`) or bottom up (`BT`),
 in `dark`, `light` or `auto`.
 

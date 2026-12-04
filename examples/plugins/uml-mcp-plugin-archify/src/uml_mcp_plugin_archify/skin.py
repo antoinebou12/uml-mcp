@@ -166,11 +166,13 @@ class ArchifySkin(Skin):
         x = 40.0
         for style, tone, count in counts:
             label = style.replace("-", " ").title()
+            # one <g> per entry: the page turns each into a toggle for its group style
             out.append(
+                f'<g class="legend-entry" data-key="{escape(style, quote=True)}">'
                 f'<rect class="t-{tone}" x="{x:.0f}" y="{y + 31:.0f}" width="22" height="12" rx="3"/>'
                 f'<text class="legend-item" x="{x + 30:.0f}" y="{y + 41:.0f}">{escape(label)}</text>'
                 f'<rect class="badge" x="{x + 36 + len(label) * 6.6:.0f}" y="{y + 30:.0f}" width="20" height="14" rx="3"/>'
-                f'<text class="badge-n" x="{x + 46 + len(label) * 6.6:.0f}" y="{y + 41:.0f}" text-anchor="middle">{count}</text>'
+                f'<text class="badge-n" x="{x + 46 + len(label) * 6.6:.0f}" y="{y + 41:.0f}" text-anchor="middle">{count}</text></g>'
             )
             x += 74 + len(label) * 6.6
         return "".join(out)

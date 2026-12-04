@@ -373,7 +373,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
       <button type="button" class="btn" id="retryPreview" hidden>Retry full preview</button>
       <a class="btn" id="openUrl" href="#" target="_blank" rel="noopener" hidden>Open image ↗</a>
       <a class="btn" id="openPlay" href="#" target="_blank" rel="noopener" hidden>Playground ↗</a>
-      <select id="exportFormat" aria-label="Download format"><option value="current">Current preview</option><option value="source">Source</option><option value="svg" selected>SVG</option><option value="png">PNG</option><option value="html">HTML</option><option value="pdf">PDF</option></select>
+      <select id="exportFormat" aria-label="Download format"><option value="current">Current preview</option><option value="source">Source</option><option value="svg" selected>SVG</option><option value="png">PNG</option><option value="html">HTML</option><option value="pdf">PDF</option><option value="view" hidden disabled>Screenshot (current view)</option></select>
       <button type="button" class="btn" id="downloadBtn" title="Download the rendered file" hidden>Download</button>
       <button type="button" class="btn icon" id="fullscreenBtn" title="Toggle fullscreen" aria-label="Toggle fullscreen" hidden>⤢</button>
     </div>
@@ -1036,6 +1036,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     Array.from($("exportFormat").options).forEach(function(option) {
       option.disabled = option.value === "current" ? !hasBytes(item) : !can("serverTools");
     });
+    setViewExport(!!(pluginFrame && pluginFrame.dataset.exports === "ready"));
     $("exportFormat").querySelector('option[value="pdf"]').disabled = !can("serverTools") || (typeInfo(item.diagram_type).export_formats || typeInfo(item.diagram_type).native_formats || []).indexOf("pdf") < 0;
     var chips = statChips(item);
     if (chips) META.appendChild(chips);
@@ -1082,6 +1083,13 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     });
   }
 
+  // "Screenshot (current view)" exists only while an interactive page can take one.
+  function setViewExport(on) {
+    var option = $("exportFormat").querySelector('option[value="view"]');
+    option.hidden = option.disabled = !on;
+    if (!on && $("exportFormat").value === "view") $("exportFormat").value = "svg";
+  }
+
   async function deliverFile(encoded, file) {
     if (window.parent !== window) {
       var reply = await request("ui/download-file", {contents:[{type:"resource",resource:{
@@ -1103,7 +1111,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     try {
       var format = $("exportFormat").value;
       if (pluginFrame && pluginFrame.dataset.exports === "ready" &&
-          ["svg", "png", "html"].indexOf(format) >= 0) {
+          ["svg", "png", "html", "view"].indexOf(format) >= 0) {
         pluginFrame.contentWindow.postMessage({type:"uml-mcp/plugin-export",format:format}, "*");
         setStatus("Preparing " + format.toUpperCase() + " export…", "busy");
         return;
@@ -1478,6 +1486,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
       var packet = ev.data || {};
       if (packet.type === "uml-mcp/plugin-ready") {
         pluginFrame.dataset.exports = "ready";
+        setViewExport(true);
         pluginFrame.contentWindow.postMessage({type:"uml-mcp/plugin-bridge-ready"}, "*");
       }
       // a plugin page's documentation link: only https, opened by the host

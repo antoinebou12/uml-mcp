@@ -36,6 +36,15 @@ def test_architecture_renders_in_mcp_app(tmp_path):
         frame.get_by_text("Application", exact=True).wait_for()
         assert frame.locator("svg path[marker-end]").count() == 2
         assert iframe.get_attribute("sandbox") == "allow-scripts"
+        # the page's controls work in the frame, and the viewer can ask it for a screenshot
+        assert frame.locator("#ix-fit").is_visible()
+        page.wait_for_function(
+            "!document.querySelector('#exportFormat option[value=view]').hidden"
+        )
+        page.select_option("#exportFormat", "view")
+        with page.expect_download() as dl:
+            page.click("#downloadBtn")
+        assert dl.value.suggested_filename == "Application-architecture-view.png"
         assert not errors
         page.screenshot(path=str(tmp_path / "architecture-mcp-app.png"), full_page=True)
         browser.close()

@@ -27,6 +27,18 @@ Load the workflow skill [uml-mcp-diagrams](../uml-mcp-diagrams/SKILL.md) and the
 
 Pass **`theme`** (`auto`, `dark` or `light`) to `generate_uml` / `generate_uml_image`, or set it in the source. `auto` follows the reader's system in the HTML page and is dark in static SVG and PNG.
 
+## Interactive page
+
+In the HTML page (and the MCP App viewer):
+
+- drag to pan; `Esc` closes menus and clears the selection
+- zoom with the − / + buttons, the wheel, a pinch or the `+` / `-` keys
+- **Fit** (or `0`) shows the whole drawing; **Reset** also shows everything again
+- **Show ▾** and the legend hide or show a category (`aria-pressed`); **Show all** resets
+- hovering an item highlights its connections and shows a tooltip
+- **Screenshot** saves a PNG of the current view
+- **Export ▾** saves SVG, PNG or an interactive HTML page that reopens offline with the same state
+
 ## Example source
 
 ```json

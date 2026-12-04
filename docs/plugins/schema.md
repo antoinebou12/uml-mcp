@@ -107,18 +107,30 @@ CREATE TABLE orders (
 
 ## The page
 
-| Action | Effect |
+The page uses the [shared interactive controls](interactivity.md), so it behaves like every
+other plugin page, plus the schema's own focus, trace, search and theme.
+
+| Control | What it does |
 | --- | --- |
 | Click a table | Highlights it and the tables it joins, dims the rest, and opens its detail card: columns with types, defaults and notes, and its outgoing and incoming foreign keys. Click one to jump to the other table |
+| Hover a table | Lights up its relationships and the tables at their other ends; a tooltip gives its column count, primary key, foreign keys, incoming references and group |
+| Hover a relationship | Tooltip with both ends, the columns and the cardinality (`N:1 optional`) |
 | Hover a column | Traces its foreign-key path: the chain of references it follows and the columns that point at it |
-| Search (`/`) | Finds tables and columns as you type; Enter or a click jumps to the match |
-| Drag, wheel, `+` `-` `0` | Pan, zoom, fit. The page opens fitted to its frame |
+| Search (`/`) | Finds tables and columns as you type; Enter or a click jumps to the match, showing it again if it was hidden |
+| − / + / readout, `+` `-` | Zoom around the centre (the wheel and pinch zoom around the pointer) |
+| Drag | Pans; a drag never counts as a click on a table |
+| Fit, `0` | Fits the whole drawing in the frame. The page opens fitted |
+| Reset | Shows everything again and fits |
+| Show ▾ | Hide plain tables or join tables (`M:N`); collapse or expand a group. Relationships, crow's feet and labels hide with their tables. Show all undoes it |
+| − on a group | Collapses the group (its tables and their relationships hide); `+n` expands it |
 | Light / Dark | Switches the theme; `auto` follows the system |
-| Export | SVG, PNG or the page itself as HTML, in the current theme. Inside the MCP App viewer the export goes through the host |
-| Esc | Clears the focus |
+| Screenshot | PNG of the current view, with the zoom and hidden tables as on screen |
+| Export ▾ | SVG or PNG of the whole drawing in the current theme (hidden tables left out), or HTML: this page with its theme, zoom and hidden state, which reopens offline and stays interactive |
+| Esc | Clears the focus, closes menus and the tooltip |
 
-Inside the MCP App viewer the page hides its own title (the viewer shows one), and in a
-narrow frame, such as a chat's 560 × 430 pixels, the detail card docks at the bottom.
+Inside the MCP App viewer the page hides its own title (the viewer shows one) and exports go
+through the host. In a narrow frame, such as a chat's 560 × 430 pixels, the toolbar wraps and
+the detail card docks at the bottom.
 
 ## Limits
 

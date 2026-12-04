@@ -9,7 +9,8 @@ uml-mcp plugins enable schema
 ```
 
 The `db_schema` type renders to `html` (focus a table and its joins, hover a column to trace its
-keys, search, export SVG/PNG/HTML, light and dark) or `svg`.
+keys, search, hide join tables or collapse groups, the shared zoom/Fit/Screenshot/Export controls,
+light and dark) or `svg`.
 
 ```sql
 -- title: Blog

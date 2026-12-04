@@ -4,8 +4,24 @@ from __future__ import annotations
 
 from html import escape
 
+from mcp_core.plugins.interact import ix_attrs
+
 from .glyphs import glyph_svg
 from .model import Connection, Group, Layer, LLMSpec
+
+
+def _ix(marked: bool, **values: str | None) -> str:
+    """``data-ix-*`` hooks for the interactive page's export (which drops hidden items);
+    the static SVG output stays clean."""
+    return ix_attrs(**values) if marked else ""
+
+
+def _wrap(attrs: str, inner: str) -> str:
+    return f"<g{attrs}>{inner}</g>" if attrs else inner
+
+
+def _layer_ix(marked: bool, layer: Layer) -> str:
+    return _ix(marked, node=layer.id, cat=layer.kind, in_=layer.group)
 
 
 def _shape(layer: Layer) -> str:
@@ -20,24 +36,34 @@ def _sub(layer: Layer) -> str:
     return " · ".join(parts)
 
 
-def _theme(spec: LLMSpec) -> dict[str, str]:
-    if spec.theme == "light":
-        return {
-            "bg": "#f8fafc",
-            "panel": "#ffffff",
-            "text": "#0f172a",
-            "muted": "#475569",
-            "line": "#64748b",
-            "border": "#cbd5e1",
-        }
-    return {
+#: Static SVG palettes; the interactive page swaps one for the other when its theme flips.
+PALETTES: dict[str, dict[str, str]] = {
+    "light": {
+        "bg": "#f8fafc",
+        "panel": "#ffffff",
+        "text": "#0f172a",
+        "muted": "#475569",
+        "line": "#64748b",
+        "border": "#cbd5e1",
+    },
+    "dark": {
         "bg": "#08111f",
         "panel": "#111c2f",
         "text": "#e5eefb",
         "muted": "#9fb0c8",
         "line": "#8da2bf",
         "border": "#2a3a52",
-    }
+    },
+}
+
+
+def svg_theme(spec: LLMSpec) -> str:
+    """Static output is dark unless the source asks for light."""
+    return "light" if spec.theme == "light" else "dark"
+
+
+def _theme(spec: LLMSpec) -> dict[str, str]:
+    return PALETTES[svg_theme(spec)]
 
 
 def _header(spec: LLMSpec, width: int) -> tuple[str, int]:
@@ -252,7 +278,7 @@ def _place(
 
 
 def _flow_shape(
-    layer: Layer, x: float, y: float, w: float, h: float, horiz: bool
+    layer: Layer, x: float, y: float, w: float, h: float, horiz: bool, ix: str = ""
 ) -> str:
     style = f'fill="{layer.color}" fill-opacity=".32" stroke="{layer.color}" stroke-width="2"'
     kind = layer.kind
@@ -288,11 +314,17 @@ def _flow_shape(
         )
     else:
         text = f'<text class="label" x="{cx}" y="{y + h / 2 + 5}" text-anchor="middle">{label}</text>'
-    return f'<g id="layer-{escape(layer.id, quote=True)}">{shape}{text}</g>'
+    return f'<g id="layer-{escape(layer.id, quote=True)}"{ix}>{shape}{text}</g>'
 
 
 def _card(
-    layer: Layer, x: float, y: float, w: float, h: float, colors: dict[str, str]
+    layer: Layer,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    colors: dict[str, str],
+    ix: str = "",
 ) -> str:
     chip = max(86, len(layer.kind) * 7.4 + 18)  # the kind badge fits its text
     note = (
@@ -301,7 +333,7 @@ def _card(
         else ""
     )
     return (
-        f'<g id="layer-{escape(layer.id, quote=True)}" filter="url(#shadow)">'
+        f'<g id="layer-{escape(layer.id, quote=True)}" filter="url(#shadow)"{ix}>'
         f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="14" '
         f'fill="{colors["panel"]}" stroke="{colors["border"]}"/>'
         f'<rect x="{x}" y="{y}" width="7" height="{h}" rx="4" fill="{layer.color}"/>'
@@ -315,8 +347,10 @@ def _card(
     )
 
 
-def render_2d(spec: LLMSpec) -> str:
-    """Render the 2D map: cards in a grid, or shaped nodes in a left-right / top-down flow."""
+def render_2d(spec: LLMSpec, *, marked: bool = False) -> str:
+    """Render the 2D map: cards in a grid, or shaped nodes in a left-right / top-down flow.
+
+    ``marked`` adds ``data-ix-*`` hooks (for the interactive page's SVG export)."""
     colors = _theme(spec)
     flow = spec.layout == "flow"
     horiz = spec.direction != "TB"
@@ -346,11 +380,14 @@ def render_2d(spec: LLMSpec) -> str:
             else ""
         )
         groups.append(
-            f'<rect x="{x:.1f}" y="{y:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="16" '
-            f'fill="{group.color}" fill-opacity=".07" stroke="{group.color}" '
-            f'stroke-opacity=".7" stroke-width="1.4" stroke-dasharray="6 5"/>'
-            f'<text class="glabel" x="{x + 14:.1f}" y="{y + 21:.1f}" fill="{group.color}">'
-            f"{escape(group.label)}</text>{badge}"
+            _wrap(
+                _ix(marked, group=group.id, label=group.label),
+                f'<rect x="{x:.1f}" y="{y:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="16" '
+                f'fill="{group.color}" fill-opacity=".07" stroke="{group.color}" '
+                f'stroke-opacity=".7" stroke-width="1.4" stroke-dasharray="6 5"/>'
+                f'<text class="glabel" x="{x + 14:.1f}" y="{y + 21:.1f}" fill="{group.color}">'
+                f"{escape(group.label)}</text>{badge}",
+            )
         )
 
     ranks = spec.ranks()
@@ -421,16 +458,23 @@ def render_2d(spec: LLMSpec) -> str:
             if edge.label
             else ""
         )
-        edges.append(f'<path class="edge" d="{path}"{dash}/>{label}')
+        edges.append(
+            _wrap(
+                _ix(marked, from_=edge.source, to=edge.target),
+                f'<path class="edge" d="{path}"{dash}/>{label}',
+            )
+        )
 
     nodes: list[str] = []
     for layer in spec.layers:
         x, y, w, h, _ = pos[layer.id]
         x, y = x + ox, y + oy
         if flow and layer.kind in _KIND_DIMS:
-            nodes.append(_flow_shape(layer, x, y, w, h, horiz))
+            nodes.append(
+                _flow_shape(layer, x, y, w, h, horiz, _layer_ix(marked, layer))
+            )
         else:
-            nodes.append(_card(layer, x, y, w, h, colors))
+            nodes.append(_card(layer, x, y, w, h, colors, _layer_ix(marked, layer)))
 
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
@@ -474,7 +518,7 @@ def _text_width(text: str, size: float) -> float:
     return len(text) * size * 0.56
 
 
-def _solid_svg(layer: Layer, solid: Solid, ox: float, oy: float) -> str:
+def _solid_svg(layer: Layer, solid: Solid, ox: float, oy: float, ix: str = "") -> str:
     x0, x1, (a0, p0), (a1, p1) = solid
     left = [(x0, -a0, -p0), (x0, a0, -p0), (x0, a0, p0), (x0, -a0, p0)]
     right = [(x1, -a1, -p1), (x1, a1, -p1), (x1, a1, p1), (x1, -a1, p1)]
@@ -487,7 +531,7 @@ def _solid_svg(layer: Layer, solid: Solid, ox: float, oy: float) -> str:
     )
     face = f'stroke="{layer.color}" stroke-width="1.5"'
     return (
-        f'<g id="layer-{escape(layer.id, quote=True)}" filter="url(#shadow)">{ghosts}'
+        f'<g id="layer-{escape(layer.id, quote=True)}" filter="url(#shadow)"{ix}>{ghosts}'
         f'<polygon points="{_poly(top_face, ox, oy)}" fill="{layer.color}" '
         f'fill-opacity=".55" {face}/>'
         f'<polygon points="{_poly(right, ox, oy)}" fill="{layer.color}" '
@@ -525,7 +569,7 @@ def _labels_3d(
     return out
 
 
-def render_3d(spec: LLMSpec) -> str:
+def render_3d(spec: LLMSpec, *, marked: bool = False) -> str:
     """Render a static oblique view: one column of solids per rank, left to right.
 
     Encoders are frustums that narrow along the flow and decoders frustums that widen,
@@ -601,7 +645,7 @@ def render_3d(spec: LLMSpec) -> str:
             continue
         gx0 = min(m[0] for m in members) - 24
         gx1 = max(m[1] for m in members) + 24
-        plate = [
+        plate: list[tuple[float, float, float]] = [
             (gx0, base_y, -80),
             (gx1, base_y, -80),
             (gx1, base_y, 80),
@@ -610,23 +654,35 @@ def render_3d(spec: LLMSpec) -> str:
         lx, ly = _project(gx0, base_y, -80)
         repeat = f" ×{group.repeat}" if group.repeat > 1 else ""
         floor.append(
-            f'<polygon points="{_poly(plate, ox, oy)}" fill="{group.color}" '
-            f'fill-opacity=".12" stroke="{group.color}" stroke-dasharray="6 5"/>'
-            f'<text class="glabel" x="{lx + ox + 6:.1f}" y="{ly + oy + 18:.1f}" '
-            f'fill="{group.color}">{escape(group.label + repeat)}</text>'
+            _wrap(
+                _ix(marked, group=group.id, label=group.label),
+                f'<polygon points="{_poly(plate, ox, oy)}" fill="{group.color}" '
+                f'fill-opacity=".12" stroke="{group.color}" stroke-dasharray="6 5"/>'
+                f'<text class="glabel" x="{lx + ox + 6:.1f}" y="{ly + oy + 18:.1f}" '
+                f'fill="{group.color}">{escape(group.label + repeat)}</text>',
+            )
         )
 
     bodies = [
-        _solid_svg(layer, solids[layer.id], ox, oy - height_of[layer.id])
-        for layer in spec.layers
-    ]
-    labels = [
-        _labels_3d(
+        _solid_svg(
             layer,
             solids[layer.id],
             ox,
             oy - height_of[layer.id],
-            None if layer.id in stacked else row + height_of[layer.id],
+            _layer_ix(marked, layer),
+        )
+        for layer in spec.layers
+    ]
+    labels = [
+        _wrap(
+            _layer_ix(marked, layer),
+            _labels_3d(
+                layer,
+                solids[layer.id],
+                ox,
+                oy - height_of[layer.id],
+                None if layer.id in stacked else row + height_of[layer.id],
+            ),
         )
         for layer in spec.layers
     ]
@@ -666,7 +722,12 @@ def render_3d(spec: LLMSpec) -> str:
             if edge.label
             else ""
         )
-        edges.append(f'<path class="edge" d="{path}"{dash}/>{label}')
+        edges.append(
+            _wrap(
+                _ix(marked, from_=edge.source, to=edge.target),
+                f'<path class="edge" d="{path}"{dash}/>{label}',
+            )
+        )
 
     style = _style(colors).replace(
         "</style>",

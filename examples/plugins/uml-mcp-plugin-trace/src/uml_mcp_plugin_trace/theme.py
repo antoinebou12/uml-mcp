@@ -142,6 +142,8 @@ def _rules(p: dict[str, str]) -> list[str]:
         ".gl{stroke:#ffffff;stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round}",
         ".gfill{fill:#ffffff;stroke:none}",
         f".caret{{fill:{p['muted']}}}",
+        ".caret .hit{fill:#000000;fill-opacity:0}",
+        f".halo{{paint-order:stroke;stroke:{p['bg']};stroke-width:3px;stroke-linejoin:round}}",
         "text{font-family:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}",
     ]
     rules += [f".k-{kind}{{fill:{color}}}" for kind, color in KIND_COLORS.items()]

@@ -11,8 +11,10 @@ from __future__ import annotations
 import re
 from html import escape
 
-from .model import Model
-from .views import PERSON_HEAD, Node, View, wrap
+from mcp_core.plugins.interact import ix_attrs
+
+from .model import Element, Model
+from .views import PERSON_HEAD, Node, View, type_line, wrap
 
 FONT = "system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 LEGEND_H = 64
@@ -248,7 +250,7 @@ def _badge(n: Node) -> str:
 
 def view_svg(model: Model, view: View, theme: str, *, page: bool = False) -> str:
     """One view as an ``<svg>``: standalone (with its stylesheet) or for the page."""
-    legend, legend_h = _legend(model, view)
+    legend, legend_h = _legend(model, view, page)
     width, height = view.width, view.height + legend_h
     marker = _marker_id(f"{view.key}-{view.direction}")
     out = [
@@ -276,6 +278,7 @@ def view_svg(model: Model, view: View, theme: str, *, page: bool = False) -> str
             f'<g class="boundary" data-id="{_attr(b.id)}"'
             + (
                 f' tabindex="0" role="button" aria-label="{_attr(b.label)} details"'
+                + ix_attrs(group=b.id, label=b.label, info=f"[{b.type}]")
                 if page
                 else ""
             )
@@ -286,6 +289,7 @@ def view_svg(model: Model, view: View, theme: str, *, page: bool = False) -> str
         )
     for e in view.edges:
         out.append(_edge(e, marker, page))
+    inside = set(model.elements[view.focus].children) if view.focus else set()
     for n in view.nodes:
         item = model.elements[n.id]
         classes = ["el", item.level]
@@ -299,6 +303,7 @@ def view_svg(model: Model, view: View, theme: str, *, page: bool = False) -> str
         if page:
             hint = f"open {item.name}" if n.drill else f"{item.name} details"
             attrs += f' tabindex="0" role="button" aria-label="{_attr(hint)}"'
+            attrs += _node_ix(item, n, view.focus if n.id in inside else None)
         out.append(f"<g{attrs}>{_shape(n)}{_text(n)}")
         if page and n.drill:
             out.append(_badge(n))
@@ -306,6 +311,30 @@ def view_svg(model: Model, view: View, theme: str, *, page: bool = False) -> str
     out.append(legend)
     out.append("</svg>")
     return "".join(out)
+
+
+def legend_key(item: Element, shape: str) -> str:
+    """The legend entry (and hide category) of an element drawn with ``shape``."""
+    if item.level in ("person", "system"):
+        return item.level + ("-ext" if item.external else "")
+    if item.level == "container":
+        return "container" if shape == "box" else f"container-{shape}"
+    return "component"
+
+
+def _node_ix(item: Element, n: Node, group: str | None) -> str:
+    """Hover, hide and collapse markup for the page's shared controls."""
+    info = [type_line(item), item.description]
+    if n.drill:
+        what = "containers" if item.level == "system" else "components"
+        info.append(f"Click to open its {what}")
+    return ix_attrs(
+        node=n.id,
+        cat=legend_key(item, n.shape),
+        label=item.name,
+        info="\n".join(i for i in info if i),
+        in_=group,
+    )
 
 
 def _subtitle(model: Model, view: View) -> str:
@@ -329,13 +358,23 @@ def _edge(e, marker: str, page: bool) -> str:
         for k, (t, c) in enumerate(rows)
     )
     hit = f'<path class="hit" d="{e.path}"/>' if page else ""
+    marks = ""
+    if page:
+        info = [tech, f"{e.count} merged relations" if e.count > 1 else ""]
+        marks = ix_attrs(
+            from_=e.source,
+            to=e.target,
+            cat="rel-async" if e.is_async else "rel-sync",
+            label=e.label or "Relationship",
+            info="\n".join(i for i in info if i),
+        )
     return (
-        f'<g class="{cls}" data-id="{e.id}" data-from="{_attr(e.source)}" data-to="{_attr(e.target)}">'
+        f'<g class="{cls}" data-id="{e.id}" data-from="{_attr(e.source)}" data-to="{_attr(e.target)}"{marks}>'
         f'{hit}<path class="line" d="{e.path}" marker-end="url(#{marker})"/>{text}</g>'
     )
 
 
-_LEGEND_ITEMS = (
+LEGEND_ITEMS = (
     ("person", "Person"),
     ("person-ext", "External person"),
     ("system", "Software system"),
@@ -350,17 +389,10 @@ _LEGEND_ITEMS = (
 )
 
 
-def _legend(model: Model, view: View) -> tuple[str, float]:
-    present: set[str] = set()
-    for n in view.nodes:
-        item = model.elements[n.id]
-        if item.level in ("person", "system"):
-            present.add(item.level + ("-ext" if item.external else ""))
-        elif item.level == "container":
-            present.add("container" if n.shape == "box" else f"container-{n.shape}")
-        else:
-            present.add("component")
-    items = [(k, label) for k, label in _LEGEND_ITEMS if k in present]
+def _legend(model: Model, view: View, page: bool = False) -> tuple[str, float]:
+    """The legend under a view; on the page each entry is a show/hide toggle (``data-key``)."""
+    present = {legend_key(model.elements[n.id], n.shape) for n in view.nodes}
+    items = [(k, label) for k, label in LEGEND_ITEMS if k in present]
     styles = {e.is_async for e in view.edges}
     x0, y0 = 40.0, view.height
     x, y = x0 + 64, y0 + 10
@@ -384,9 +416,8 @@ def _legend(model: Model, view: View) -> tuple[str, float]:
             mini = f'<path class="shape" d="{outline}"/>' + (
                 f'<path class="line2" d="{extra}"/>' if extra else ""
             )
-        out.append(
-            f'<g class="{cls}">{mini}</g><text class="lt" x="{x + 36}" y="{y + 16}">{escape(label)}</text>'
-        )
+        entry = f'<g class="{cls}">{mini}</g><text class="lt" x="{x + 36}" y="{y + 16}">{escape(label)}</text>'
+        out.append(f'<g class="key" data-key="{key}">{entry}</g>' if page else entry)
         x += width
     for is_async in sorted(styles):
         label = "Asynchronous" if is_async else "Synchronous"
@@ -394,10 +425,12 @@ def _legend(model: Model, view: View) -> tuple[str, float]:
         if x + width > view.width - 20:
             x, y = x0 + 64, y + 30
         dash = ' stroke-dasharray="7 5"' if is_async else ""
-        out.append(
+        entry = (
             f'<g class="rel{" async" if is_async else ""}"><path class="line" d="M{x},{y + 11} H{x + 36}"{dash}/></g>'
             f'<text class="lt" x="{x + 44}" y="{y + 16}">{label}</text>'
         )
+        key = "rel-async" if is_async else "rel-sync"
+        out.append(f'<g class="key" data-key="{key}">{entry}</g>' if page else entry)
         x += width
     out.append("</g>")
     return "".join(out), (y - y0) + 40

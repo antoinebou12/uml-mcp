@@ -188,7 +188,38 @@ def test_html_csp_hashes_match_inline_code():
         digest = base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()
         assert f"sha256-{digest}" in csp
     assert "default-src 'none'" in csp
-    assert "http" not in script
+    assert "http" not in script.replace("http://www.w3.org/2000/svg", "")
+    assert "UmlInteract.create" in script  # the shared controls lead the one script
+    assert script.index("var UmlInteract") < script.index('"use strict"')
+
+
+def test_capabilities_list_the_shared_controls():
+    for spec in LLMVisualizerRenderer().diagram_types.values():
+        assert {
+            "zoom",
+            "pan",
+            "fit",
+            "hide",
+            "collapse",
+            "hover",
+            "screenshot",
+            "export",
+        } <= set(spec.interaction_features)
+
+
+def test_static_svg_is_clean_and_the_page_copy_is_marked():
+    from uml_mcp_plugin_llm_visualizer.svg import render_2d, render_3d
+
+    spec = parse(TRANSFORMER)
+    for render in (render_2d, render_3d):
+        assert "data-ix" not in render(spec)
+        marked = render(spec, marked=True)
+        ET.fromstring(marked)
+        assert 'data-ix-node="e_attn"' in marked and 'data-ix-in="enc"' in marked
+        assert 'data-ix-group="enc"' in marked
+        assert 'data-ix-from="inp" data-ix-to="e_attn"' in marked
+    page = LLMVisualizerRenderer().render("llm_2d", TRANSFORMER, "html")
+    assert b'"svgTheme":"dark"' in page.content
 
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -477,3 +508,244 @@ def test_every_kind_has_a_glyph_on_its_card():
         LLMVisualizerRenderer().render("llm_2d", EXAMPLE, "html").content.decode()
     )
     assert '"glyphs":' in page_html  # the page draws the same primitives
+
+
+# ----------------------------------------------------------------------------- shared controls
+
+
+def _open(pw, html: str, width: int = 1200, height: int = 800):
+    browser = pw.chromium.launch()
+    page = browser.new_page(viewport={"width": width, "height": height})
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.set_content(html)
+    return browser, page, errors
+
+
+def _html(dtype: str, source: str) -> str:
+    return LLMVisualizerRenderer().render(dtype, source, "html").content.decode()
+
+
+def _at(page, item: str, kind: str = "layer"):
+    """Page coordinates of a layer (or a group's box / ± button) on the canvas."""
+    spot = page.evaluate(f"__llmViewer.locate({item!r}, {kind!r})")
+    if spot is None:
+        return None
+    box = page.locator("#scene").bounding_box()
+    return box["x"] + spot[0], box["y"] + spot[1]
+
+
+def test_shared_zoom_fit_reset_buttons_and_keys():
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, _html("llm_3d", EXAMPLE))
+        assert page.locator("#reset").count() == 0  # the helper's Reset replaces it
+        for control in ("#ix-zin", "#ix-zout", "#ix-fit", "#ix-reset", "#ix-shot"):
+            assert page.is_visible(control)
+        fitted = page.evaluate("__llmViewer.view.zoom")
+        page.click("#ix-zin")
+        assert page.evaluate("__llmViewer.view.zoom") == pytest.approx(fitted * 1.25)
+        assert page.inner_text("#ix-zoomval") == f"{round(fitted * 125)}%"
+        page.click("#ix-zout")
+        page.keyboard.press("-")
+        assert page.evaluate("__llmViewer.view.zoom") < fitted
+        page.keyboard.press("0")  # fit
+        assert page.evaluate("__llmViewer.view.zoom") == pytest.approx(fitted)
+        page.keyboard.press("+")
+        assert page.evaluate("__llmViewer.view.zoom") > fitted
+        # wheel zooms about the pointer; drag orbits; Reset brings back the default angle
+        box = page.locator("#scene").bounding_box()
+        page.mouse.move(box["x"] + 200, box["y"] + 200)
+        before = page.evaluate("__llmViewer.view.zoom")
+        page.mouse.wheel(0, -300)
+        assert page.evaluate("__llmViewer.view.zoom") > before
+        page.mouse.down()
+        page.mouse.move(box["x"] + 300, box["y"] + 240, steps=4)
+        page.mouse.up()
+        assert page.evaluate("__llmViewer.view.yaw") != pytest.approx(0.95)
+        page.click("#ix-reset")
+        assert page.evaluate("__llmViewer.view.yaw") == pytest.approx(0.95)
+        assert page.evaluate("__llmViewer.view.zoom") == pytest.approx(fitted)
+        assert not errors, errors
+        browser.close()
+
+
+def test_kinds_legend_and_show_menu_hide_layers_and_their_edges():
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, _html("llm_2d", EXAMPLE))
+        chip = page.locator('#kinds button[data-ix-key="attention"]')
+        assert chip.get_attribute("aria-pressed") == "true"
+        assert _at(page, "attn")
+        chip.click()
+        assert chip.get_attribute("aria-pressed") == "false"
+        assert page.evaluate("__llmViewer.hidden.has('attn')")
+        assert _at(page, "attn") is None  # no longer drawn or hit-tested
+        assert "off" in (
+            page.get_attribute("#layers button:nth-child(3)", "class") or ""
+        )
+        assert "1 off" in page.inner_text("#ix-show summary")
+        # the static export leaves out the layer and every edge that touched it
+        svg = page.evaluate("__ix.svgText()")
+        tree = ET.fromstring(svg)
+        assert "Grouped-query attention" not in "".join(tree.itertext())
+        assert "data-ix" not in svg
+        kept = [
+            c for c in parse(EXAMPLE).connections if "attn" not in (c.source, c.target)
+        ]
+        assert svg.count('class="edge"') == len(kept)
+        page.click("#ix-show summary")
+        menu = page.locator('#ix-show button[data-ix-key="attention"]')
+        assert menu.get_attribute("aria-pressed") == "false"
+        page.click("#ix-showall")
+        assert chip.get_attribute("aria-pressed") == "true"
+        assert _at(page, "attn")
+        assert not errors, errors
+        browser.close()
+
+
+@pytest.mark.parametrize("dtype", TYPES)
+def test_groups_collapse_on_the_canvas_and_from_the_show_menu(dtype):
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, _html(dtype, TRANSFORMER))
+        assert _at(page, "e_ffn")
+        fold = _at(page, "enc", "fold")
+        assert fold
+        page.mouse.click(*fold)
+        assert page.evaluate("[...__llmViewer.folded]") == ["enc"]
+        assert _at(page, "e_ffn") is None and _at(page, "e_attn") is None
+        assert _at(page, "enc", "group")  # one box (2D) or block (3D) stands in
+        assert _at(page, "d_attn")  # the other group is untouched
+        svg = page.evaluate("__ix.svgText()")
+        assert "4 layers collapsed" in svg and "Multi-head attention" not in svg
+        ET.fromstring(svg)
+        page.click("#ix-show summary")
+        row = page.locator('#ix-show button[data-ix-fold="enc"]')
+        assert row.get_attribute("aria-expanded") == "false"
+        assert "Encoder block" in row.inner_text()
+        row.click()
+        assert page.evaluate("__llmViewer.folded.size") == 0
+        assert _at(page, "e_ffn")
+        assert not errors, errors
+        browser.close()
+
+
+def test_hover_shows_details_and_highlights_without_a_click():
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, _html("llm_2d", EXAMPLE))
+        assert page.is_hidden("#llm-tip")
+        page.mouse.move(*_at(page, "attn"))
+        assert page.is_visible("#llm-tip")
+        tip = page.inner_text("#llm-tip")
+        assert "Grouped-query attention" in tip and "shape 32 × 128" in tip
+        assert "repeated ×32" in tip and "from Token embedding" in tip
+        assert page.inner_text("#inspect-title") == "Select a layer"  # no click needed
+        page.keyboard.press("Escape")
+        assert page.is_hidden("#llm-tip")
+        page.mouse.move(*_at(page, "embed"))
+        assert "Token embedding" in page.inner_text("#llm-tip b")
+        box = page.locator("#scene").bounding_box()
+        page.mouse.move(box["x"] + 4, box["y"] + box["height"] - 4)
+        assert page.is_hidden("#llm-tip")
+        # a click still inspects
+        page.mouse.click(*_at(page, "attn"))
+        assert page.inner_text("#inspect-title") == "Grouped-query attention"
+        assert not errors, errors
+        browser.close()
+
+
+def test_screenshot_and_exports_download():
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, _html("llm_3d", EXAMPLE))
+        with page.expect_download() as dl:
+            page.click("#ix-shot")
+        assert dl.value.suggested_filename == "Decoder-only-transformer-view.png"
+        assert Path(dl.value.path()).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+        for fmt, magic in (
+            ("svg", b"<svg"),
+            ("png", b"\x89PNG"),
+            ("html", b"<!doctype"),
+        ):
+            with page.expect_download() as dl:
+                page.click("#ix-export summary")
+                page.click(f"#ix-{fmt}")
+            assert dl.value.suggested_filename == f"Decoder-only-transformer.{fmt}"
+            assert Path(dl.value.path()).read_bytes().startswith(magic)
+        # the light theme swaps the static drawing's palette too
+        page.click("#theme")
+        assert "#f8fafc" in page.evaluate("__ix.svgText()")
+        assert not errors, errors
+        browser.close()
+
+
+def test_exported_html_reopens_with_hidden_layers_and_view():
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, _html("llm_2d", TRANSFORMER))
+        page.click('#kinds button[data-ix-key="decision"]')
+        page.mouse.click(*_at(page, "enc", "fold"))
+        page.click("#mode-3d")
+        page.click("#ix-zin")
+        page.click("#theme")
+        page.click("#layers button:nth-child(7)")
+        zoom = page.evaluate("__llmViewer.view.zoom")
+        exported = page.evaluate("__ix.htmlText()")
+        assert exported.count('id="ix-state"') == 1
+        page.set_content(exported)
+        assert page.evaluate("__llmViewer.view.mode") == "3d"
+        assert page.evaluate("__llmViewer.view.zoom") == pytest.approx(zoom)
+        assert page.evaluate("[...__llmViewer.folded]") == ["enc"]
+        assert page.evaluate("__llmViewer.hidden.has('soft')")
+        assert "light" in page.evaluate("document.documentElement.className")
+        assert page.inner_text("#inspect-title") == "Cross attention"
+        assert (
+            page.get_attribute('#kinds button[data-ix-key="decision"]', "aria-pressed")
+            == "false"
+        )
+        # still interactive: the controls work and Show all brings everything back
+        page.click("#ix-zout")
+        assert page.evaluate("__llmViewer.view.zoom") < zoom
+        page.click("#ix-show summary")
+        page.click("#ix-showall")
+        assert page.evaluate("__llmViewer.folded.size") == 0
+        assert not page.evaluate("__llmViewer.hidden.size")
+        assert page.evaluate("__ix.htmlText()").count('id="ix-state"') == 1
+        assert not errors, errors
+        browser.close()
+
+
+def test_page_inside_a_frame_hands_exports_to_the_host():
+    html = _html("llm_2d", AUTOENCODER)
+    host = (
+        "<!doctype html><body style='margin:0'><iframe id='f' sandbox='allow-scripts' "
+        "style='width:900px;height:560px;border:0'></iframe>"
+        "<script>window.got=[];addEventListener('message',e=>{window.got.push(e.data);"
+        "if(e.data.type==='uml-mcp/plugin-ready'){f.contentWindow.postMessage({type:'uml-mcp/plugin-bridge-ready'},'*');"
+        "['svg','png','html','view'].forEach(x=>f.contentWindow.postMessage({type:'uml-mcp/plugin-export',format:x},'*'));}});"
+        "document.getElementById('f').srcdoc="
+        + json.dumps(html).replace("</", "<\\/")
+        + ";</script></body>"
+    )
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, host, 940, 600)
+        page.wait_for_function(
+            "window.got.filter(m => m.type === 'uml-mcp/plugin-download').length >= 4",
+            timeout=8000,
+        )
+        got = page.evaluate("window.got")
+        assert [m["type"] for m in got].count("uml-mcp/plugin-ready") == 1  # one bridge
+        names = {
+            m["filename"]: base64.b64decode(m["blob"])
+            for m in got
+            if m["type"] == "uml-mcp/plugin-download"
+        }
+        assert set(names) == {
+            "Autoencoder.svg",
+            "Autoencoder.png",
+            "Autoencoder.html",
+            "Autoencoder-view.png",
+        }
+        assert names["Autoencoder.svg"].startswith(b"<svg")
+        assert names["Autoencoder.png"].startswith(b"\x89PNG")
+        assert names["Autoencoder-view.png"].startswith(b"\x89PNG")
+        assert b"ix-state" in names["Autoencoder.html"]
+        assert not errors, errors
+        browser.close()

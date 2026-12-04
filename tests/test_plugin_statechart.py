@@ -37,6 +37,12 @@ TYPE = "state_machine"
 NS = "{http://www.w3.org/2000/svg}"
 
 
+def _grab(pattern: str, text: str) -> str:
+    found = re.search(pattern, text, re.DOTALL)
+    assert found
+    return found.group(1)
+
+
 def problems(source: dict) -> list[str]:
     return StatechartRenderer().validate(TYPE, json.dumps(source))
 
@@ -388,6 +394,67 @@ def test_page_is_csp_locked_and_escapes_source():
     assert "http" not in scripts[0].replace("http://www.w3.org/2000/svg", "")
 
 
+def test_page_marks_up_states_and_transitions_for_the_shared_controls():
+    from mcp_core.plugins.interact import INTERACT_CSS, INTERACT_JS
+
+    renderer = StatechartRenderer()
+    features = renderer.diagram_types[TYPE].interaction_features
+    for word in (
+        "zoom",
+        "pan",
+        "fit",
+        "hide",
+        "collapse",
+        "hover",
+        "screenshot",
+        "export",
+    ):
+        assert word in features
+    page = renderer.render(TYPE, ORDER, "html").content.decode()
+    script = _grab(r"<script>(.*?)</script>", page)
+    assert script.startswith(INTERACT_JS)
+    assert INTERACT_CSS in _grab(r"<style>(.*?)</style>", page)
+    # the page's one script is the last element, so the HTML export captures it whole
+    assert page.rstrip().endswith("</script></body></html>")
+    # the simulator's restart and the view's reset are separate controls
+    assert 'id="restart"' in page and 'id="reset"' not in page
+    for gone in ("save-svg", "save-png", "save-html", 'id="zin"', 'id="fit"'):
+        assert gone not in page
+    svg = ET.fromstring(_grab(r"(<svg.*?</svg>)", page))
+    items = {
+        el.get("data-id") or el.get("data-tid"): el
+        for el in svg.iter()
+        if el.get("data-id") or el.get("data-tid")
+    }
+    cart = items["cart"]
+    assert (cart.get("data-ix-node"), cart.get("data-ix-cat")) == ("cart", "simple")
+    assert "internal: ADD_ITEM / addItem" in cart.get("data-ix-info", "")
+    assert items["delivered"].get("data-ix-cat") == "final"
+    assert items["checkout.hist"].get("data-ix-cat") == "history"
+    checkout = items["checkout"]
+    assert checkout.get("data-ix-group") == "checkout"
+    assert "entry / startTimer" in checkout.get("data-ix-info", "")
+    assert "exit / stopTimer" in checkout.get("data-ix-info", "")
+    assert items["checkout.address"].get("data-ix-in") == "checkout"
+    assert items["fulfilment.packing"].get("data-ix-group") == "fulfilment.packing"
+    assert items["fulfilment.packing"].get("data-ix-in") == "fulfilment"
+    assert items["fulfilment.packing.picking"].get("data-ix-in") == "fulfilment.packing"
+    # every arrow and its label carry their ends and their event
+    pay = [
+        el
+        for el in svg.iter()
+        if el.get("data-ix-cat") == "ev:PAY" and el.get("data-ix-to") == "fulfilment"
+    ]
+    assert {el.get("class") for el in pay} == {"sc-tr", "sc-label"}
+    assert all(el.get("data-ix-from") == "checkout.payment" for el in pay)
+    assert all(el.get("data-ix-label") == "PAY [cardOk] / charge" for el in pay)
+    # initial dots and arrows go with the state they enter
+    dots = [el for el in svg.iter(f"{NS}circle") if el.get("class") == "sc-dot"]
+    assert all(el.get("data-ix-to") for el in dots)
+    # the static image stays clean
+    assert b"data-ix" not in renderer.render(TYPE, ORDER, "svg").content
+
+
 @pytest.fixture
 def loaded(tmp_path, monkeypatch):
     """The statechart renderer loaded through the plugin loader, as the server does."""
@@ -544,9 +611,9 @@ def test_simulator_runs_the_order_lifecycle():
             "fulfilment.packing.packed",
             "fulfilment.invoice.drafting",
         ]
-        page.click("#reset")
+        page.click("#restart")
         assert _leaves(page) == ["cart"]
-        assert page.is_disabled("#undo") and page.is_disabled("#reset")
+        assert page.is_disabled("#undo") and page.is_disabled("#restart")
         assert not errors
         browser.close()
 
@@ -605,9 +672,11 @@ def test_simulator_fits_a_chat_frame():
         # every control is on screen and usable
         for selector in (
             "#undo",
-            "#reset",
-            "#fit",
+            "#restart",
             "#theme",
+            "#ix-fit",
+            "#ix-reset",
+            "#ix-export summary",
             '#events button[data-event="CHECKOUT"]',
         ):
             box = page.locator(selector).bounding_box()
@@ -660,13 +729,259 @@ def test_exports_svg_png_and_html():
         root = ET.fromstring(svg)
         assert root.tag == f"{NS}svg" and "<style>" in svg and "var(--" not in svg
         for button, suffix in (
-            ("#save-svg", ".svg"),
-            ("#save-png", ".png"),
-            ("#save-html", ".html"),
+            ("#ix-svg", ".svg"),
+            ("#ix-png", ".png"),
+            ("#ix-html", ".html"),
         ):
-            page.click("details.menu summary")
+            page.click("#ix-export summary")
             with page.expect_download() as info:
                 page.click(button)
             assert info.value.suggested_filename == "Order-lifecycle" + suffix
         assert not errors
+        browser.close()
+
+
+def _hidden(page, selector: str) -> bool:
+    return "ix-hidden" in (page.get_attribute(selector, "class") or "")
+
+
+def _ix(page, expr: str):
+    return page.evaluate("window.__statechart.ix." + expr)
+
+
+def test_view_controls_zoom_fit_and_keys_leave_the_simulation_alone():
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, ORDER)
+        fitted = _ix(page, "scale")
+        page.click("#ix-zin")
+        assert _ix(page, "scale") == pytest.approx(fitted * 1.25)
+        assert page.inner_text("#ix-zoomval") == f"{round(fitted * 125)}%"
+        page.click("#ix-zout")
+        page.keyboard.press("-")
+        assert _ix(page, "scale") < fitted
+        page.keyboard.press("+")
+        page.keyboard.press("0")
+        assert _ix(page, "scale") == pytest.approx(fitted)
+        assert _ix(page, "fitted")
+        # a drag pans and is not a click: no state gets selected
+        box = page.locator('.sc-state[data-id="help"] .sc-box').bounding_box()
+        x0 = _ix(page, "view().x")
+        page.mouse.move(box["x"] + 10, box["y"] + 10)
+        page.mouse.down()
+        page.mouse.move(box["x"] + 90, box["y"] + 40, steps=6)
+        page.mouse.up()
+        assert _ix(page, "view().x") == pytest.approx(x0 + 80, abs=2)
+        assert page.is_hidden("#card")
+        # a plain click still opens the detail card
+        page.locator('.sc-state[data-id="help"] .sc-box').click()
+        assert page.inner_text("#card h2") == "help"
+        page.keyboard.press("Escape")
+        assert page.is_hidden("#card")
+        # the view's Reset shows everything and refits, but keeps the simulation
+        page.click('#events button[data-event="CHECKOUT"]')
+        page.click('.ix-fold[data-ix-fold="checkout"]')
+        page.click("#ix-zin")
+        page.click("#ix-reset")
+        assert _ix(page, "fitted") and not _hidden(
+            page, '[data-ix-node="checkout.address"]'
+        )
+        assert _leaves(page) == ["checkout.address"]
+        # Restart is the simulator's: back to the start, the view stays as it is
+        page.click("#ix-zin")
+        page.click("#restart")
+        assert _leaves(page) == ["cart"] and not _ix(page, "fitted")
+        assert not errors, errors
+        browser.close()
+
+
+def test_legend_hides_state_kinds_and_events_without_dangling_arrows():
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, ORDER)
+        page.click("#ix-show summary")
+        finals = page.locator('#ix-show button[data-ix-key="final"]')
+        assert "Final states" in finals.inner_text()
+        finals.click()
+        assert finals.get_attribute("aria-pressed") == "false"
+        for sid in ("delivered", "cancelled", "fulfilment.packing.packed"):
+            assert _hidden(page, f'[data-ix-node="{sid}"]'), sid
+        # arrows into hidden states go too, with their labels
+        for el in page.locator('[data-ix-to="cancelled"]').all():
+            assert "ix-hidden" in el.get_attribute("class")
+        assert not _hidden(page, '[data-ix-node="cart"]')
+        # one event's transitions
+        page.click('#ix-show button[data-ix-key="ev:PAY"]')
+        pay = page.locator('[data-ix-cat="ev:PAY"]')
+        assert pay.count() == 4  # two arrows, two labels
+        assert all("ix-hidden" in el.get_attribute("class") for el in pay.all())
+        assert not _hidden(page, '.sc-tr[data-ix-cat="ev:NEXT"]')
+        assert "2 off" in page.inner_text("#ix-show summary")
+        page.click("#ix-showall")
+        assert not _hidden(page, '[data-ix-node="delivered"]')
+        assert not _hidden(page, '.sc-tr[data-ix-cat="ev:PAY"]')
+        assert not errors, errors
+        browser.close()
+
+
+def test_compound_states_collapse_and_expand():
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, ORDER)
+        fold = page.locator('.ix-fold[data-ix-fold="checkout"]')
+        assert fold.get_attribute("aria-expanded") == "true"
+        fold.click()
+        assert fold.get_attribute("aria-expanded") == "false"
+        assert fold.locator("text").text_content() == "+4"
+        for sid in ("address", "payment", "declined", "hist"):
+            assert _hidden(page, f'[data-ix-node="checkout.{sid}"]'), sid
+        # arrows into the substates hide; arrows to the compound itself stay
+        assert _hidden(page, '.sc-tr[data-ix-to="checkout.hist"]')
+        assert not _hidden(page, '.sc-tr[data-ix-to="checkout"]')
+        assert not _hidden(page, '[data-ix-group="checkout"]')
+        # a parallel state folds its regions and everything in them
+        page.click("#ix-show summary")
+        page.click('#ix-show button[data-ix-fold="fulfilment"]')
+        assert _hidden(page, '[data-ix-group="fulfilment.packing"]')
+        assert _hidden(page, '[data-ix-node="fulfilment.invoice.drafting"]')
+        page.click('#ix-show button[data-ix-fold="fulfilment"]')
+        assert not _hidden(page, '[data-ix-node="fulfilment.invoice.drafting"]')
+        # a region folds on its own, its button beside its name
+        page.click("#ix-show summary")
+        page.click('.ix-fold[data-ix-fold="fulfilment.packing"]')
+        assert _hidden(page, '[data-ix-node="fulfilment.packing.picking"]')
+        assert not _hidden(page, '[data-ix-node="fulfilment.invoice.drafting"]')
+        fold.click()
+        assert not _hidden(page, '[data-ix-node="checkout.payment"]')
+        # the simulation still runs into a collapsed state
+        page.click('#events button[data-event="CHECKOUT"]')
+        assert _leaves(page) == ["checkout.address"]
+        assert not errors, errors
+        browser.close()
+
+
+def test_hover_lights_up_transitions_and_shows_details():
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, ORDER)
+        page.hover('[data-ix-node="checkout.payment"] .sc-box')
+        assert page.is_visible("#ix-tip")
+        assert page.inner_text("#ix-tip b") == "payment"
+        assert "inactive" in page.inner_text("#ix-tip")
+        rel = page.evaluate(
+            "[...document.querySelectorAll('.sc-tr.ix-rel')].map(e => e.dataset.ixCat)"
+        )
+        assert {"ev:NEXT", "ev:PAY", "ev:BACK", "ev:RETRY"} <= set(rel)
+        assert "ev:HELP" not in rel
+        # the active state with its internal transition
+        page.hover('[data-ix-node="cart"] .sc-box')
+        tip = page.inner_text("#ix-tip")
+        assert "active now" in tip and "internal: ADD_ITEM / addItem" in tip
+        # a compound state lists its entry and exit actions
+        page.hover('[data-ix-group="checkout"] > .sc-box', position={"x": 40, "y": 8})
+        tip = page.inner_text("#ix-tip")
+        assert "entry / startTimer" in tip and "exit / stopTimer" in tip
+        # a transition label: event [guard] / action, its ends and whether it can fire
+        page.locator(".sc-label", has_text="cardOk").hover()
+        assert page.inner_text("#ix-tip b") == "PAY [cardOk] / charge"
+        tip = page.inner_text("#ix-tip")
+        assert "payment → fulfilment" in tip and "guard: cardOk" in tip
+        assert "not enabled now" in tip
+        page.locator(".sc-label.can", has_text="CHECKOUT").hover()
+        assert "click to fire" in page.inner_text("#ix-tip")
+        page.mouse.move(3, 790)
+        assert page.is_hidden("#ix-tip")
+        assert not errors, errors
+        browser.close()
+
+
+def test_screenshot_svg_and_html_export_reopen_on_the_same_step():
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, ORDER)
+        page.click('#events button[data-event="CHECKOUT"]')
+        page.click('#events button[data-event="NEXT"]')
+        page.click('.ix-fold[data-ix-fold="fulfilment"]')
+        page.click("#theme")
+        page.click("#ix-zin")
+        svg = page.evaluate("window.__statechart.ix.svgText()")
+        root = ET.fromstring(svg)
+        assert "var(--" not in svg and "ix-fold" not in svg and "ix-hidden" not in svg
+        assert "picking" not in "".join(root.itertext())  # collapsed away
+        assert "sc-svg dark" in root.get("class", "")
+        style = root.find(f"{NS}style")
+        assert style is not None
+        assert ".sc-state.on>.sc-box" in (style.text or "")  # the highlight is kept
+        with page.expect_download() as dl:
+            page.click("#ix-shot")
+        assert dl.value.suggested_filename == "Order-lifecycle-view.png"
+        assert Path(dl.value.path()).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+        exported = page.evaluate("window.__statechart.ix.htmlText()")
+        assert exported.count('id="ix-state"') == 1
+        page.set_content(exported)
+        # same step, same folds, same theme and zoom; and it still runs
+        assert _leaves(page) == ["checkout.payment"]
+        assert len(page.evaluate("window.__statechart.log()")) == 3
+        assert _hidden(page, '[data-ix-node="fulfilment.packing.picking"]')
+        assert page.get_attribute("html", "data-theme") == "dark"
+        assert page.inner_text("#theme") == "Light"
+        assert not _ix(page, "fitted")
+        page.click('#events button[data-event="PAY"][data-guard="cardOk"]')
+        assert _leaves(page) == [
+            "fulfilment.packing.picking",
+            "fulfilment.invoice.drafting",
+        ]
+        page.click("#ix-show summary")
+        page.click("#ix-showall")
+        assert not _hidden(page, '[data-ix-node="fulfilment.packing.picking"]')
+        page.click("#restart")
+        assert _leaves(page) == ["cart"]
+        again = page.evaluate("window.__statechart.ix.htmlText()")
+        assert again.count('id="ix-state"') == 1
+        assert not errors, errors
+        browser.close()
+
+
+def test_page_in_a_frame_hands_exports_to_the_host():
+    html = StatechartRenderer().render(TYPE, ORDER, "html").content.decode()
+    host = (
+        "<!doctype html><body style='margin:0'><iframe id='f' sandbox='allow-scripts' "
+        "style='width:900px;height:560px;border:0'></iframe>"
+        "<script>window.got=[];addEventListener('message',e=>{window.got.push(e.data);"
+        "if(e.data.type==='uml-mcp/plugin-ready'){f.contentWindow.postMessage({type:'uml-mcp/plugin-bridge-ready'},'*');"
+        "['svg','png','html','view'].forEach(x=>f.contentWindow.postMessage({type:'uml-mcp/plugin-export',format:x},'*'));}});"
+        "document.getElementById('f').srcdoc="
+        + json.dumps(html).replace("</", "<\\/")
+        + ";</script></body>"
+    )
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={"width": 940, "height": 600})
+        errors: list[str] = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on(
+            "console", lambda m: errors.append(m.text) if m.type == "error" else None
+        )
+        page.set_content(host)
+        page.wait_for_function(
+            "window.got.filter(m => m.type === 'uml-mcp/plugin-download').length >= 4",
+            timeout=8000,
+        )
+        got = page.evaluate("window.got")
+        # one bridge only: one ready message, one download per request
+        assert [m["type"] for m in got].count("uml-mcp/plugin-ready") == 1
+        names = {
+            m["filename"]: m for m in got if m["type"] == "uml-mcp/plugin-download"
+        }
+        assert set(names) == {
+            "Order-lifecycle.svg",
+            "Order-lifecycle.png",
+            "Order-lifecycle.html",
+            "Order-lifecycle-view.png",
+        }
+        assert base64.b64decode(names["Order-lifecycle.svg"]["blob"]).startswith(
+            b"<svg"
+        )
+        assert base64.b64decode(names["Order-lifecycle-view.png"]["blob"]).startswith(
+            b"\x89PNG"
+        )
+        assert b"ix-state" in base64.b64decode(names["Order-lifecycle.html"]["blob"])
+        frame = page.frame_locator("#f")
+        assert frame.locator("html").get_attribute("data-embedded") == "1"
+        assert not errors, errors
         browser.close()

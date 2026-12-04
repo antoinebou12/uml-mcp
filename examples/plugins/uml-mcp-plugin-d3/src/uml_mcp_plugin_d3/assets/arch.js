@@ -2,8 +2,9 @@
  *
  * The SVG is drawn by the server. This adds, with D3: draggable boxes that cannot overlap
  * each other, group boxes that resize around their members, and arrows that are routed
- * again around the boxes (UmlRouter, A*) while a box moves. Zoom, pan, tooltips and the
- * exports come from UmlViewer. Text is only ever set with textContent, never as markup.
+ * again around the boxes (UmlRouter, A*) while a box moves. Zoom, pan, hiding, collapsing
+ * containers, the tooltip and the exports come from UmlViewer and the shared helper.
+ * Text is only ever set with textContent, never as markup.
  */
 (function () {
   'use strict';
@@ -65,6 +66,16 @@
       el.select('rect').attr('x', r[0]).attr('y', r[1]).attr('width', r[2]).attr('height', r[3]);
       // the title sits on the border line, its halo breaks the dashes behind it
       el.select('text').attr('x', r[0] + 14).attr('y', r[1] + 4);
+    });
+    placeFolds();
+  }
+
+  // the helper's collapse button stays in each container's top-right corner
+  function placeFolds() {
+    Object.keys(groupEls).forEach(function (id) {
+      var box = groupEls[id].select('rect.group-box');
+      groupEls[id].select('g.ix-fold').attr('transform',
+        'translate(' + (+box.attr('x') + +box.attr('width') - 30) + ',' + (+box.attr('y') + 6) + ')');
     });
   }
 
@@ -347,7 +358,7 @@
       dragMoved = false;
       d3.select(this).classed('dragging', true);
       svg.classed('dragging', true);
-      viewer.hideTip();
+      viewer.dragging(true);
       if (physicsEnabled) {
         var p = movingParticle(n); p.fx = p.x; p.fy = p.y;
       }
@@ -377,6 +388,7 @@
     .on('end', function (event, n) {
       d3.select(this).classed('dragging', false);
       svg.classed('dragging', false);
+      viewer.dragging(false);
       if (physicsEnabled) {
         var p = movingParticle(n); p.fx = null; p.fy = null;
         if (dragMoved) { physics.alphaTarget(0).alpha(0.4); runPhysics(); }
@@ -407,22 +419,17 @@
   svg.on('click.selection', clearSelection);
   document.addEventListener('keydown', function (event) { if (event.key === 'Escape') clearSelection(); });
 
-  // ----------------------------------------------------- hover and tooltips
+  // ------------------------------------------------------------------ hover
+  // the arrows of a hovered box light up; the helper adds the tooltip (data-ix-label/info)
   vp.selectAll('g.node')
     .on('mouseenter', function (event, n) {
       if (selected) return;
       var near = Object.create(null); near[n.id] = true;
       highlight(near);
     })
-    .on('mousemove', function (event, n) {
-      if (svg.classed('dragging')) return;
-      viewer.showTip(event, n.label + (n.sub ? ' (' + n.sub + ')' : '') + (n.note ? ' - ' + n.note : ''));
-    })
-    .on('mouseleave', function () {
-      highlight(selectedIds());
-      viewer.hideTip();
-    });
+    .on('mouseleave', function () { highlight(selectedIds()); });
 
-  viewer.fit(true);  // open fitted to the frame, without an animation
+  viewer.start();  // fit to the frame, then the helper's controls and any saved state
+  placeFolds();
   document.body.setAttribute('data-ready', 'architecture');
 })();

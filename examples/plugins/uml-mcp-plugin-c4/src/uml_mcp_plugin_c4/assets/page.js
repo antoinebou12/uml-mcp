@@ -1,7 +1,8 @@
 /* The C4 drill-down page. Every view is already drawn (one <svg class="view"> each); this
- * script switches between them with a short zoom transition, pans and zooms the visible one
- * by its viewBox, fills the detail card (text only, never markup) and exports the current
- * level as SVG, PNG or a static HTML page. */
+ * script switches between them with a short zoom transition and fills the detail card (text
+ * only, never markup). The shared helper (UmlInteract, inlined above this script) gives the
+ * toolbar's zoom, Fit, Reset, Show, Screenshot and Export controls, hover and the viewer
+ * bridge; this script drives it with the visible drawing's viewBox and its SVG export. */
 (function () {
   'use strict';
   var root = document.documentElement;
@@ -12,8 +13,7 @@
   var status = document.getElementById('status');
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var embedded = window.self !== window.top;
-  var hostBridge = false;
-  if (embedded) root.setAttribute('data-embedded', '');
+  if (embedded) root.setAttribute('data-embedded', '1');
   if (root.dataset.auto === '1') {
     var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     root.className = dark ? 'dark' : 'light';
@@ -47,39 +47,47 @@
   function cur() { return layouts[current][cur.dir]; }
 
   // ------------------------------------------------------------------ pan and zoom
+  // The shared helper (UmlInteract) owns pan, zoom, fit and the keys; it hands each change
+  // to place(), which turns it into the visible drawing's viewBox.
+  var ix = null, lastK = 1;
   function setBox(svg, box) { svg._box = box; svg.setAttribute('viewBox', box.map(function (v) { return v.toFixed(1); }).join(' ')); }
-  function fit(svg) { setBox(svg || cur(), (svg || cur())._full.slice()); }
-  function toSvg(svg, cx, cy) {
-    var pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy;
-    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  function place(k, x, y) {
+    var svg = cur(), f = svg._full, r = main.getBoundingClientRect();
+    setBox(svg, [f[0] - x / k, f[1] - y / k, Math.max(1, r.width) / k, Math.max(1, r.height) / k]);
+    lastK = k;
+    sizeFolds();
   }
-  function zoomBy(f, cx, cy) {
-    var svg = cur(), b = svg._box || svg._full, r = main.getBoundingClientRect();
-    var p = toSvg(svg, cx === undefined ? r.left + r.width / 2 : cx, cy === undefined ? r.top + r.height / 2 : cy);
-    var w = b[2] / f, h = b[3] / f;
-    var full = svg._full;
-    if (w > full[2] * 4 || w < full[2] / 12) return;
-    setBox(svg, [p.x - (p.x - b[0]) / f, p.y - (p.y - b[1]) / f, w, h]);
+  // the boundary's collapse button is drawn in diagram units: keep it a usable size on
+  // screen when a large view is zoomed out, pinned to the frame's top-right corner
+  function sizeFolds() {
+    var s = Math.min(3, Math.max(1, 1 / lastK));
+    cur().querySelectorAll('.boundary > .ix-fold').forEach(function (f) {
+      var frame = f.parentNode.querySelector('.frame');
+      var right = +frame.getAttribute('x') + +frame.getAttribute('width'), top = +frame.getAttribute('y');
+      f.setAttribute('transform', 'translate(' + (right - 30 * s) + ',' + (top + 6 * s) + ') scale(' + s + ')');
+    });
   }
-  var drag = null, moved = 0;
-  main.addEventListener('pointerdown', function (e) {
-    if (card.contains(e.target) || e.button !== 0) return;
-    drag = [e.clientX, e.clientY]; moved = 0;
-  });
-  main.addEventListener('pointermove', function (e) {
-    if (!drag) return;
-    var dx = e.clientX - drag[0], dy = e.clientY - drag[1];
-    moved += Math.abs(dx) + Math.abs(dy);
-    if (moved < 5) return;
-    if (!main.classList.contains('drag')) { main.classList.add('drag'); main.setPointerCapture(e.pointerId); }
-    var svg = cur(), b = svg._box || svg._full, k = 1 / svg.getScreenCTM().a;
-    setBox(svg, [b[0] - dx * k, b[1] - dy * k, b[2], b[3]]);
-    drag = [e.clientX, e.clientY];
-  });
-  function endDrag() { drag = null; main.classList.remove('drag'); }
-  main.addEventListener('pointerup', endDrag);
-  main.addEventListener('pointercancel', endDrag);
-  main.addEventListener('wheel', function (e) { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+  function fit() { if (ix) ix.fit(); }
+  // Only the drawing on screen carries live data-ix-* markup for the helper; the other
+  // drawings keep theirs parked as data-ixp-* so hide, collapse and hover see one view.
+  function mark(svg, live) {
+    var from = live ? 'data-ixp-' : 'data-ix-', to = live ? 'data-ix-' : 'data-ixp-';
+    svg.querySelectorAll('*').forEach(function (n) {
+      Array.from(n.attributes).forEach(function (a) {
+        if (a.name.indexOf(from) !== 0) return;
+        n.setAttribute(to + a.name.slice(from.length), a.value);
+        n.removeAttribute(a.name);
+      });
+    });
+  }
+  document.querySelectorAll('svg.view').forEach(function (svg) { mark(svg, false); });
+  /* Show ``svg`` as the current drawing: fitted, with the helper's markup and folds. */
+  function show(svg, old) {
+    if (old && old !== svg) mark(old, false);
+    mark(svg, true);
+    svg.classList.add('on');
+    if (ix) { ix.clearHover(); ix.fit(); ix.refresh(); sizeFolds(); }
+  }
 
   // ------------------------------------------------------------------ views
   function el(tag, text, cls) {
@@ -120,8 +128,7 @@
     hideCard();
     current = key;
     cur.dir = newSvg.dataset.dir;
-    newSvg.classList.add('on');
-    fit(newSvg);
+    show(newSvg, oldSvg);
     if (oldSvg && !reduce && newSvg.animate) {
       var origin = down ? centreOf(oldSvg, pivot) : centreOf(newSvg, pivot);
       oldSvg.style.transformOrigin = origin; newSvg.style.transformOrigin = origin;
@@ -256,7 +263,7 @@
     if (!/^https:\/\/[^\s"'<>]+$/.test(url || '')) return;
     if (embedded) {
       window.parent.postMessage({ type: 'uml-mcp/open-link', url: url }, '*');
-      if (hostBridge) return;
+      if (UmlInteract.bridged) return;
     }
     window.open(url, '_blank', 'noopener,noreferrer');
   }
@@ -270,8 +277,8 @@
     if (g.classList.contains('el') && g.dataset.drill && !(e && (e.shiftKey || e.altKey))) { go(g.dataset.drill); return; }
     select(id);
   }
+  // the helper swallows the click that ends a drag, so a pan never opens a box
   main.addEventListener('click', function (e) {
-    if (moved >= 5) { moved = 0; return; }
     if (card.contains(e.target)) return;
     activate(e.target, e);
   });
@@ -279,110 +286,95 @@
     var t = e.target;
     if ((e.key === 'Enter' || e.key === ' ') && t.closest && t.closest('svg.view')) { e.preventDefault(); activate(t, e); return; }
     if (t.tagName === 'BUTTON' || t.tagName === 'SUMMARY') return;
-    if (e.key === 'Escape' || e.key === 'Backspace') {
+    // + - 0 belong to the helper; Esc closes an open menu there before it goes up a level
+    if ((e.key === 'Escape' || e.key === 'Backspace') && !document.querySelector('details.ix-menu[open]')) {
       if (!card.hidden) { hideCard(); clearSelection(); } else up();
-    } else if (e.key === '+' || e.key === '=') zoomBy(1.25);
-    else if (e.key === '-') zoomBy(1 / 1.25);
-    else if (e.key === '0') fit();
+    }
   });
 
   // ------------------------------------------------------------------ toolbar
   function on(id, fn) { document.getElementById(id).addEventListener('click', fn); }
   on('up', up);
-  on('fit', function () { fit(); });
-  on('zin', function () { zoomBy(1.25); });
-  on('zout', function () { zoomBy(1 / 1.25); });
   on('theme', function () { root.className = root.className === 'dark' ? 'light' : 'dark'; });
 
   // ------------------------------------------------------------------ export
-  function fileName(ext) {
-    var base = (data.title + '-' + data.views[current].title).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
-    return (base || 'c4') + '.' + ext;
-  }
-  function svgText() {
+  /* The drawing on screen as a standalone SVG with its theme's stylesheet: hidden items,
+   * page affordances and the helper's controls are left out. ``opts.view`` crops it. */
+  function svgText(opts) {
+    opts = opts || {};
+    if (ix) ix.clearHover();
     var theme = root.className === 'dark' ? 'dark' : 'light';
     var clone = cur().cloneNode(true);
-    clone.querySelectorAll('.badge, .hit').forEach(function (n) { n.remove(); });
-    clone.querySelectorAll('.sel, .dim, .on').forEach(function (n) { n.classList.remove('sel', 'dim', 'on'); });
-    ['tabindex', 'role'].forEach(function (a) { clone.querySelectorAll('[' + a + ']').forEach(function (n) { n.removeAttribute(a); }); });
-    var full = cur()._full;
-    clone.setAttribute('viewBox', full.join(' '));
-    clone.setAttribute('width', full[2]); clone.setAttribute('height', full[3]);
+    clone.querySelectorAll('.badge, .hit, .ix-hidden, .ix-ui').forEach(function (n) { n.remove(); });
+    clone.querySelectorAll('.key[aria-pressed="false"]').forEach(function (n) { n.setAttribute('opacity', '0.4'); });
+    clone.querySelectorAll('*').forEach(function (n) {
+      n.classList.remove('sel', 'dim', 'on', 'ix-hover', 'ix-rel', 'ix-hovering', 'ix-collapsed', 'ix-legend-item');
+      Array.from(n.attributes).forEach(function (a) {
+        if (/^(data-ix|tabindex$|role$|aria-pressed$)/.test(a.name)) n.removeAttribute(a.name);
+      });
+    });
+    var full = cur()._full, view = opts.view || full;
+    clone.setAttribute('viewBox', view.map(function (v) { return +(+v).toFixed(2); }).join(' '));
+    clone.setAttribute('width', Math.round(opts.width || view[2]));
+    clone.setAttribute('height', Math.round(opts.height || view[3]));
     clone.setAttribute('class', 'c4 ' + theme);
     clone.removeAttribute('style');
+    clone.removeAttribute('data-dir');
+    if (opts.view) {
+      var bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      [['x', view[0]], ['y', view[1]], ['width', view[2]], ['height', view[3]], ['fill', data.background[theme]]]
+        .forEach(function (p) { bg.setAttribute(p[0], p[1]); });
+      clone.insertBefore(bg, clone.firstChild);
+    }
     var style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
     style.textContent = data.css[theme];
     clone.insertBefore(style, clone.firstChild);
     return new XMLSerializer().serializeToString(clone);
   }
-  function download(content, type, name) {
-    var blob = content instanceof Blob ? content : new Blob([content], { type: type });
-    if (hostBridge) {
-      var reader = new FileReader();
-      reader.onload = function () {
-        window.parent.postMessage({ type: 'uml-mcp/plugin-download', filename: name, mime_type: type, blob: String(reader.result).split(',')[1] }, '*');
-      };
-      reader.readAsDataURL(blob);
-      return;
-    }
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-  }
-  function closeMenu() { document.querySelector('details.menu').removeAttribute('open'); }
-  var exporters = {
-    svg: function () { download(svgText(), 'image/svg+xml', fileName('svg')); },
-    png: function () {
-      var text = svgText(), full = cur()._full;
-      var scale = Math.min(2, 8192 / Math.max(full[2], full[3]));
-      var img = new Image();
-      img.onload = function () {
-        var canvas = document.createElement('canvas');
-        canvas.width = Math.round(full[2] * scale); canvas.height = Math.round(full[3] * scale);
-        var ctx = canvas.getContext('2d'); ctx.scale(scale, scale); ctx.drawImage(img, 0, 0, full[2], full[3]);
-        canvas.toBlob(function (blob) { if (blob) download(blob, 'image/png', fileName('png')); }, 'image/png');
-      };
-      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(text);
-    },
-    html: function () {
-      var theme = root.className === 'dark' ? 'dark' : 'light';
-      var title = data.views[current].title.replace(/[<>&"]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]; });
-      var page = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">' +
-        '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:">' +
-        '<title>' + title + '</title><style>body{margin:0;background:' + data.background[theme] +
-        '}svg{display:block;max-width:100%;height:auto;margin:auto}</style></head><body>' + svgText() + '</body></html>\n';
-      download(page, 'text/html', fileName('html'));
-    },
-  };
-  Object.keys(exporters).forEach(function (fmt) {
-    on('export-' + fmt, function () { closeMenu(); exporters[fmt](); });
-  });
-  if (embedded) {
-    window.addEventListener('message', function (event) {
-      if (event.source !== window.parent || !event.data) return;
-      if (event.data.type === 'uml-mcp/plugin-bridge-ready') { hostBridge = true; return; }
-      if (event.data.type === 'uml-mcp/plugin-export' && exporters[event.data.format]) exporters[event.data.format]();
-    });
-    window.parent.postMessage({ type: 'uml-mcp/plugin-ready', exports: ['svg', 'png', 'html'] }, '*');
-  }
+
   // the viewBox keeps a drawing fitted; a frame that turns from portrait to landscape (or
   // back) swaps in the other flow when it shows the view larger
   window.addEventListener('resize', function () {
     if (!current) return;
     var next = bestDir(current);
-    if (next === cur.dir) return;
-    var keep = selected;
+    if (next === cur.dir) {
+      if (!ix.fitted) ix.setView(ix.view());  // keep the zoom, match the new frame
+      return;
+    }
+    var keep = selected, old = cur();
     cur.dir = next;
     settle();
-    cur().classList.add('on');
-    fit(cur());
+    show(cur(), old);
     if (keep) select(keep, { quiet: card.hidden });
   });
 
-  go(data.start);
-  if (data.select) select(data.select, { quiet: true });
+  // a page saved with Export > HTML reopens on the level, theme and view it was saved with
+  var saved = (UmlInteract.saved || {}).extra || {};
+  if (saved.theme === 'light' || saved.theme === 'dark') root.className = saved.theme;
+  go(layouts[saved.view] ? saved.view : data.start);
+  ix = UmlInteract.create({
+    main: main,
+    toolbar: document.querySelector('header .bar'),
+    content: cur,
+    size: function () { var f = cur()._full; return [f[2], f[3]]; },
+    transform: place,
+    name: data.title,
+    cats: data.cats,
+    catsTitle: 'Legend',
+    groupsTitle: 'Boundaries',
+    noPan: '#details',
+    maxFit: 3,
+    svgText: function () { return svgText(); },
+    viewSvgText: function (v) {
+      var f = cur()._full, r = v.region;
+      return svgText({ view: [f[0] + r[0], f[1] + r[1], r[2], r[3]], width: v.width, height: v.height });
+    },
+    save: function () { return { view: current, theme: root.className }; },
+    onReset: function () { hideCard(); clearSelection(); },
+  });
+  sizeFolds();
+  document.querySelectorAll('svg.view .legend .key').forEach(function (k) { ix.bindLegend(k, k.dataset.key); });
+  if (data.select && !saved.view) select(data.select, { quiet: true });
   window.__c4 = {
     go: go, up: up, select: select, reveal: reveal, fit: fit, svgText: svgText,
     get view() { return current; },

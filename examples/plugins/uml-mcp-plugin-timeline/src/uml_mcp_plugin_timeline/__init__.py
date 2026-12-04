@@ -2,8 +2,9 @@
 
 Swimlanes, tasks with progress and status, phases, milestones, releases and dependency
 arrows, from a JSON source. Renders a static SVG, or a standalone interactive page that zooms
-between quarters, months, weeks and days, filters by lane, owner and status, and shows a
-detail card with the item's dependency chain.
+between quarters, months, weeks and days, filters by lane, owner and status, hides statuses
+and collapses lanes, highlights an item's arrows on hover, and shows a detail card with the
+item's dependency chain. Dependency arrows are routed round bars and names.
 """
 
 from __future__ import annotations
@@ -19,7 +20,20 @@ from .samples import EXAMPLE, TEMPLATE
 
 __all__ = ["TimelineRenderer"]
 
-FEATURES = ("zoom", "pan", "fit", "filter", "inspect", "trace", "theme", "export")
+FEATURES = (
+    "zoom",
+    "pan",
+    "fit",
+    "filter",
+    "hide",
+    "collapse",
+    "hover",
+    "inspect",
+    "trace",
+    "theme",
+    "screenshot",
+    "export",
+)
 
 
 class TimelineRenderer:
