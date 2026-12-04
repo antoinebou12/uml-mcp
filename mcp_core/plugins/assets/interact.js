@@ -481,7 +481,7 @@ var UmlInteract = (function () {
     }
     function relate(el) {
       var rel = [el];
-      var mark = function (id) { (nodes.get(id) || groups.get(id) || []).forEach(function (n) { rel.push(n); }); };
+      var mark = function (id) { (nodes.get(id) || []).concat(groups.get(id) || []).forEach(function (n) { rel.push(n); }); };
       if (el.hasAttribute('data-ix-node')) {
         var id = el.getAttribute('data-ix-node');
         mark(id);
@@ -536,7 +536,7 @@ var UmlInteract = (function () {
     }
 
     // ---------------------------------------------------------------- exports
-    var name = o.name || doc.title || 'diagram';
+    var nameOf = function () { return (typeof o.name === 'function' ? o.name() : o.name) || doc.title || 'diagram'; };
     function fullSvgText() {
       clearHover();
       if (o.svgText) return o.svgText();
@@ -577,12 +577,12 @@ var UmlInteract = (function () {
     function exportAs(format) {
       closeMenus();
       if (o.beforeExport) o.beforeExport(format);
-      if (format === 'svg') download(fullSvgText(), 'image/svg+xml', fileName(name, 'svg'));
+      if (format === 'svg') download(fullSvgText(), 'image/svg+xml', fileName(nameOf(), 'svg'));
       else if (format === 'png' || format === 'view' || format === 'screenshot') {
         pngBlob(format === 'png', function (blob) {
-          if (blob) download(blob, 'image/png', fileName(format === 'png' ? name : name + '-view', 'png'));
+          if (blob) download(blob, 'image/png', fileName(format === 'png' ? nameOf() : nameOf() + '-view', 'png'));
         });
-      } else if (format === 'html') download(htmlText(), 'text/html', fileName(name, 'html'));
+      } else if (format === 'html') download(htmlText(), 'text/html', fileName(nameOf(), 'html'));
       if (o.afterExport) o.afterExport(format);
     }
 
@@ -672,8 +672,14 @@ var UmlInteract = (function () {
       legendButtons = legendButtons.filter(function (b) { return !showBody.contains(b) && doc.contains(b); });
       groupButtons = new Map();
       if (cats.length) {
-        showBody.appendChild(make('div', 'ix-h', o.catsTitle || 'Categories'));
-        cats.forEach(function (c) {
+        // a category may name its own section ({key, label, section}); headings follow first use
+        var heading = null;
+        cats.slice().sort(function (a, b) {
+          var order = function (c) { return cats.findIndex(function (d) { return (d.section || '') === (c.section || ''); }); };
+          return order(a) - order(b);
+        }).forEach(function (c) {
+          var section = c.section || o.catsTitle || 'Categories';
+          if (section !== heading) { showBody.appendChild(make('div', 'ix-h', section)); heading = section; }
           var b = make('button', 'ix-cat');
           b.type = 'button';
           b.setAttribute('role', 'menuitemcheckbox');
@@ -743,7 +749,7 @@ var UmlInteract = (function () {
       view: view, setView: setView, showZoom: showZoom, toggleCat: toggleCat, setCat: setCat, toggleGroup: toggleGroup,
       setCollapsed: setCollapsed, setHidden: setHidden, showAll: showAll, bindLegend: bindLegend, state: state,
       restore: restore, svgText: fullSvgText, viewSvgText: viewSvgText, htmlText: htmlText, pngBlob: pngBlob,
-      exportAs: exportAs, download: function (c, m, ext) { download(c, m, fileName(name, ext)); },
+      exportAs: exportAs, download: function (c, m, ext) { download(c, m, fileName(nameOf(), ext)); },
       clearHover: clearHover, closeMenus: closeMenus,
       get fitted() { return fitted; }, get scale() { return engine && engine.scale ? engine.scale() : k; },
       get hiddenCats() { return hiddenCats; }, get collapsed() { return collapsed; }, get cats() { return cats; } };
