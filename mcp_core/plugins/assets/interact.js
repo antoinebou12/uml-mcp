@@ -412,7 +412,9 @@ var UmlInteract = (function () {
           fold.appendChild(svgEl('rect', { width: 24, height: 18, rx: 5 }));
           var t = svgEl('text', { x: 12, y: 13, 'text-anchor': 'middle' });
           fold.appendChild(t);
-          el.appendChild(fold);
+          // a group drawn as a bare shape (<rect>, <path>) cannot hold children: sit beside it
+          if (/^(g|svg|a)$/i.test(el.tagName)) el.appendChild(fold);
+          else el.parentNode.insertBefore(fold, el.nextSibling);
         } else {
           fold = make('button', 'ix-fold ix-ui');
           fold.type = 'button';
