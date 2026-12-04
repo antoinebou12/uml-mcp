@@ -9,6 +9,12 @@ No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
 
 ### Added
 
+- Every interactive diagram page has the same controls, from one shared helper
+  (`mcp_core/plugins/interact.py`): zoom buttons, Fit and Reset, drag/wheel/pinch, the `+` `-`
+  `0` and Esc keys, a **Show** menu and clickable legends that hide categories and collapse
+  groups (no dangling edges), hover highlights with a tooltip, a Screenshot of the current view,
+  and SVG, PNG or HTML export. The HTML export reopens offline with the same state. The
+  `architecture` page gains pan/zoom. See `docs/plugins/interactivity.md`.
 - `tools.discovery` (`MCP_TOOL_DISCOVERY`): `search` lists only `tools.pinned` plus
   FastMCP's BM25 `search_tools`/`call_tool` (about 4,300 instead of 19,000 characters at
   connect); `code` turns on FastMCP Code Mode (`search`, `get_schema`, `execute` in the Monty

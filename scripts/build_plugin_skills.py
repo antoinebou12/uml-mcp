@@ -454,6 +454,32 @@ def _example(source: str) -> str:
     return f"```sql\n{source.strip()}\n```\n"
 
 
+# Shared page controls (mcp_core/plugins/interact.py), described from the type's manifest.
+INTERACTIONS: dict[str, str] = {
+    "zoom": "zoom with the − / + buttons, the wheel, a pinch or the `+` / `-` keys",
+    "fit": "**Fit** (or `0`) shows the whole drawing; **Reset** also shows everything again",
+    "hide": "**Show ▾** and the legend hide or show a category (`aria-pressed`); **Show all** resets",
+    "collapse": "the ± button on a group (or its row in **Show ▾**) collapses it; its edges hide too",
+    "hover": "hovering an item highlights its connections and shows a tooltip",
+    "screenshot": "**Screenshot** saves a PNG of the current view",
+    "export": "**Export ▾** saves SVG, PNG or an interactive HTML page that reopens offline with the same state",
+}
+
+
+def _interactions(spec: Any) -> str:
+    """An "Interactive page" section listing the shared controls this type advertises."""
+    features = set(getattr(spec, "interaction_features", ()) or ())
+    lines = [f"- {text}" for key, text in INTERACTIONS.items() if key in features]
+    if "pan" in features:
+        lines.insert(0, "- drag to pan; `Esc` closes menus and clears the selection")
+    if not lines:
+        return ""
+    return (
+        "## Interactive page\n\n"
+        "In the HTML page (and the MCP App viewer):\n\n" + "\n".join(lines) + "\n\n"
+    )
+
+
 def type_skill(name: str, spec: Any) -> str:
     plugin, topic, when, prompt, tips = TYPES[name]
     language = "JSON" if _is_json(spec.example) else "SQL DDL or JSON"
@@ -486,6 +512,7 @@ def type_skill(name: str, spec: Any) -> str:
         "Pass **`theme`** (`auto`, `dark` or `light`) to `generate_uml` / `generate_uml_image`, "
         "or set it in the source. `auto` follows the reader's system in the HTML page and is dark "
         "in static SVG and PNG.\n\n"
+        f"{_interactions(spec)}"
         "## Example source\n\n"
         f"{_example(spec.example)}"
     )
