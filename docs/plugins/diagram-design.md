@@ -108,228 +108,293 @@ The guide table in `skill://uml-mcp-guides/diagram-design/SKILL.md` says when to
 
 ## Gallery
 
-The upstream example of every type, rendered by UML-MCP. Regenerate the previews with
+The upstream example of every type, rendered by UML-MCP. The previews follow the site theme:
+switch to dark mode to see each one in the upstream dark skin. Regenerate them with
 `uv run python scripts/build_interactive_gallery.py`.
 
 <div class="grid cards plugin-gallery" markdown>
 
--   ![Architecture](../assets/diagram-design/design_architecture.png)
+-   ![Architecture](../assets/diagram-design/design_architecture.png#only-light)
+    ![Architecture](../assets/diagram-design/dark/design_architecture.png#only-dark)
 
     `design_architecture` · Architecture
 
--   ![Architecture delta](../assets/diagram-design/design_architecture_delta.png)
+-   ![Architecture delta](../assets/diagram-design/design_architecture_delta.png#only-light)
+    ![Architecture delta](../assets/diagram-design/dark/design_architecture_delta.png#only-dark)
 
     `design_architecture_delta` · Architecture delta
 
--   ![IT current-state](../assets/diagram-design/design_it_state.png)
+-   ![IT current-state](../assets/diagram-design/design_it_state.png#only-light)
+    ![IT current-state](../assets/diagram-design/dark/design_it_state.png#only-dark)
 
     `design_it_state` · IT current-state
 
--   ![Flowchart](../assets/diagram-design/design_flowchart.png)
+-   ![Flowchart](../assets/diagram-design/design_flowchart.png#only-light)
+    ![Flowchart](../assets/diagram-design/dark/design_flowchart.png#only-dark)
 
     `design_flowchart` · Flowchart
 
--   ![Sequence](../assets/diagram-design/design_sequence.png)
+-   ![Sequence](../assets/diagram-design/design_sequence.png#only-light)
+    ![Sequence](../assets/diagram-design/dark/design_sequence.png#only-dark)
 
     `design_sequence` · Sequence
 
--   ![State machine](../assets/diagram-design/design_state.png)
+-   ![State machine](../assets/diagram-design/design_state.png#only-light)
+    ![State machine](../assets/diagram-design/dark/design_state.png#only-dark)
 
     `design_state` · State machine
 
--   ![ER / data model](../assets/diagram-design/design_er.png)
+-   ![ER / data model](../assets/diagram-design/design_er.png#only-light)
+    ![ER / data model](../assets/diagram-design/dark/design_er.png#only-dark)
 
     `design_er` · ER / data model
 
--   ![Steps](../assets/diagram-design/design_steps.png)
+-   ![Steps](../assets/diagram-design/design_steps.png#only-light)
+    ![Steps](../assets/diagram-design/dark/design_steps.png#only-dark)
 
     `design_steps` · Steps
 
--   ![Timeline](../assets/diagram-design/design_timeline.png)
+-   ![Timeline](../assets/diagram-design/design_timeline.png#only-light)
+    ![Timeline](../assets/diagram-design/dark/design_timeline.png#only-dark)
 
     `design_timeline` · Timeline
 
--   ![Git graph](../assets/diagram-design/design_git_graph.png)
+-   ![Git graph](../assets/diagram-design/design_git_graph.png#only-light)
+    ![Git graph](../assets/diagram-design/dark/design_git_graph.png#only-dark)
 
     `design_git_graph` · Git graph
 
--   ![Swimlane](../assets/diagram-design/design_swimlane.png)
+-   ![Swimlane](../assets/diagram-design/design_swimlane.png#only-light)
+    ![Swimlane](../assets/diagram-design/dark/design_swimlane.png#only-dark)
 
     `design_swimlane` · Swimlane
 
--   ![Quadrant](../assets/diagram-design/design_quadrant.png)
+-   ![Quadrant](../assets/diagram-design/design_quadrant.png#only-light)
+    ![Quadrant](../assets/diagram-design/dark/design_quadrant.png#only-dark)
 
     `design_quadrant` · Quadrant
 
--   ![Radar / Spider](../assets/diagram-design/design_radar.png)
+-   ![Radar / Spider](../assets/diagram-design/design_radar.png#only-light)
+    ![Radar / Spider](../assets/diagram-design/dark/design_radar.png#only-dark)
 
     `design_radar` · Radar / Spider
 
--   ![Polar chart](../assets/diagram-design/design_polar.png)
+-   ![Polar chart](../assets/diagram-design/design_polar.png#only-light)
+    ![Polar chart](../assets/diagram-design/dark/design_polar.png#only-dark)
 
     `design_polar` · Polar chart
 
--   ![Loop](../assets/diagram-design/design_loop.png)
+-   ![Loop](../assets/diagram-design/design_loop.png#only-light)
+    ![Loop](../assets/diagram-design/dark/design_loop.png#only-dark)
 
     `design_loop` · Loop
 
--   ![Nested](../assets/diagram-design/design_nested.png)
+-   ![Nested](../assets/diagram-design/design_nested.png#only-light)
+    ![Nested](../assets/diagram-design/dark/design_nested.png#only-dark)
 
     `design_nested` · Nested
 
--   ![Tree](../assets/diagram-design/design_tree.png)
+-   ![Tree](../assets/diagram-design/design_tree.png#only-light)
+    ![Tree](../assets/diagram-design/dark/design_tree.png#only-dark)
 
     `design_tree` · Tree
 
--   ![Org chart](../assets/diagram-design/design_org_chart.png)
+-   ![Org chart](../assets/diagram-design/design_org_chart.png#only-light)
+    ![Org chart](../assets/diagram-design/dark/design_org_chart.png#only-dark)
 
     `design_org_chart` · Org chart
 
--   ![Layer stack](../assets/diagram-design/design_layers.png)
+-   ![Layer stack](../assets/diagram-design/design_layers.png#only-light)
+    ![Layer stack](../assets/diagram-design/dark/design_layers.png#only-dark)
 
     `design_layers` · Layer stack
 
--   ![Exploded axonometric](../assets/diagram-design/design_exploded.png)
+-   ![Exploded axonometric](../assets/diagram-design/design_exploded.png#only-light)
+    ![Exploded axonometric](../assets/diagram-design/dark/design_exploded.png#only-dark)
 
     `design_exploded` · Exploded axonometric
 
--   ![Axonometric plan](../assets/diagram-design/design_axonometric_plan.png)
+-   ![Axonometric plan](../assets/diagram-design/design_axonometric_plan.png#only-light)
+    ![Axonometric plan](../assets/diagram-design/dark/design_axonometric_plan.png#only-dark)
 
     `design_axonometric_plan` · Axonometric plan
 
--   ![Venn](../assets/diagram-design/design_venn.png)
+-   ![Venn](../assets/diagram-design/design_venn.png#only-light)
+    ![Venn](../assets/diagram-design/dark/design_venn.png#only-dark)
 
     `design_venn` · Venn
 
--   ![Pyramid / funnel](../assets/diagram-design/design_pyramid.png)
+-   ![Pyramid / funnel](../assets/diagram-design/design_pyramid.png#only-light)
+    ![Pyramid / funnel](../assets/diagram-design/dark/design_pyramid.png#only-dark)
 
     `design_pyramid` · Pyramid / funnel
 
--   ![Bar chart](../assets/diagram-design/design_bar.png)
+-   ![Bar chart](../assets/diagram-design/design_bar.png#only-light)
+    ![Bar chart](../assets/diagram-design/dark/design_bar.png#only-dark)
 
     `design_bar` · Bar chart
 
--   ![Waterfall](../assets/diagram-design/design_waterfall.png)
+-   ![Waterfall](../assets/diagram-design/design_waterfall.png#only-light)
+    ![Waterfall](../assets/diagram-design/dark/design_waterfall.png#only-dark)
 
     `design_waterfall` · Waterfall
 
--   ![Treemap](../assets/diagram-design/design_treemap.png)
+-   ![Treemap](../assets/diagram-design/design_treemap.png#only-light)
+    ![Treemap](../assets/diagram-design/dark/design_treemap.png#only-dark)
 
     `design_treemap` · Treemap
 
--   ![Heatmap](../assets/diagram-design/design_heatmap.png)
+-   ![Heatmap](../assets/diagram-design/design_heatmap.png#only-light)
+    ![Heatmap](../assets/diagram-design/dark/design_heatmap.png#only-dark)
 
     `design_heatmap` · Heatmap
 
--   ![Line chart](../assets/diagram-design/design_line.png)
+-   ![Line chart](../assets/diagram-design/design_line.png#only-light)
+    ![Line chart](../assets/diagram-design/dark/design_line.png#only-dark)
 
     `design_line` · Line chart
 
--   ![Gantt](../assets/diagram-design/design_gantt.png)
+-   ![Gantt](../assets/diagram-design/design_gantt.png#only-light)
+    ![Gantt](../assets/diagram-design/dark/design_gantt.png#only-dark)
 
     `design_gantt` · Gantt
 
--   ![Scatter plot](../assets/diagram-design/design_scatter.png)
+-   ![Scatter plot](../assets/diagram-design/design_scatter.png#only-light)
+    ![Scatter plot](../assets/diagram-design/dark/design_scatter.png#only-dark)
 
     `design_scatter` · Scatter plot
 
--   ![High-Level](../assets/diagram-design/design_high_level.png)
+-   ![High-Level](../assets/diagram-design/design_high_level.png#only-light)
+    ![High-Level](../assets/diagram-design/dark/design_high_level.png#only-dark)
 
     `design_high_level` · High-Level
 
--   ![Process](../assets/diagram-design/design_process.png)
+-   ![Process](../assets/diagram-design/design_process.png#only-light)
+    ![Process](../assets/diagram-design/dark/design_process.png#only-dark)
 
     `design_process` · Process
 
--   ![Medallion](../assets/diagram-design/design_medallion.png)
+-   ![Medallion](../assets/diagram-design/design_medallion.png#only-light)
+    ![Medallion](../assets/diagram-design/dark/design_medallion.png#only-dark)
 
     `design_medallion` · Medallion
 
--   ![Data flow](../assets/diagram-design/design_data_flow.png)
+-   ![Data flow](../assets/diagram-design/design_data_flow.png#only-light)
+    ![Data flow](../assets/diagram-design/dark/design_data_flow.png#only-dark)
 
     `design_data_flow` · Data flow
 
--   ![DP integration](../assets/diagram-design/design_dp_integration.png)
+-   ![DP integration](../assets/diagram-design/design_dp_integration.png#only-light)
+    ![DP integration](../assets/diagram-design/dark/design_dp_integration.png#only-dark)
 
     `design_dp_integration` · DP integration
 
--   ![DP security matrix](../assets/diagram-design/design_dp_security_matrix.png)
+-   ![DP security matrix](../assets/diagram-design/design_dp_security_matrix.png#only-light)
+    ![DP security matrix](../assets/diagram-design/dark/design_dp_security_matrix.png#only-dark)
 
     `design_dp_security_matrix` · DP security matrix
 
--   ![Sankey](../assets/diagram-design/design_sankey.png)
+-   ![Sankey](../assets/diagram-design/design_sankey.png#only-light)
+    ![Sankey](../assets/diagram-design/dark/design_sankey.png#only-dark)
 
     `design_sankey` · Sankey
 
--   ![Fishbone](../assets/diagram-design/design_fishbone.png)
+-   ![Fishbone](../assets/diagram-design/design_fishbone.png#only-light)
+    ![Fishbone](../assets/diagram-design/dark/design_fishbone.png#only-dark)
 
     `design_fishbone` · Fishbone
 
--   ![Wardley map](../assets/diagram-design/design_wardley.png)
+-   ![Wardley map](../assets/diagram-design/design_wardley.png#only-light)
+    ![Wardley map](../assets/diagram-design/dark/design_wardley.png#only-dark)
 
     `design_wardley` · Wardley map
 
--   ![Kanban](../assets/diagram-design/design_kanban.png)
+-   ![Kanban](../assets/diagram-design/design_kanban.png#only-light)
+    ![Kanban](../assets/diagram-design/dark/design_kanban.png#only-dark)
 
     `design_kanban` · Kanban
 
--   ![User journey](../assets/diagram-design/design_journey.png)
+-   ![User journey](../assets/diagram-design/design_journey.png#only-light)
+    ![User journey](../assets/diagram-design/dark/design_journey.png#only-dark)
 
     `design_journey` · User journey
 
--   ![Service blueprint](../assets/diagram-design/design_service_blueprint.png)
+-   ![Service blueprint](../assets/diagram-design/design_service_blueprint.png#only-light)
+    ![Service blueprint](../assets/diagram-design/dark/design_service_blueprint.png#only-dark)
 
     `design_service_blueprint` · Service blueprint
 
--   ![Deployment](../assets/diagram-design/design_deployment.png)
+-   ![Deployment](../assets/diagram-design/design_deployment.png#only-light)
+    ![Deployment](../assets/diagram-design/dark/design_deployment.png#only-dark)
 
     `design_deployment` · Deployment
 
--   ![Dependency graph](../assets/diagram-design/design_dependency.png)
+-   ![Dependency graph](../assets/diagram-design/design_dependency.png#only-light)
+    ![Dependency graph](../assets/diagram-design/dark/design_dependency.png#only-dark)
 
     `design_dependency` · Dependency graph
 
--   ![UML class](../assets/diagram-design/design_uml_class.png)
+-   ![UML class](../assets/diagram-design/design_uml_class.png#only-light)
+    ![UML class](../assets/diagram-design/dark/design_uml_class.png#only-dark)
 
     `design_uml_class` · UML class
 
--   ![Story map](../assets/diagram-design/design_story_map.png)
+-   ![Story map](../assets/diagram-design/design_story_map.png#only-light)
+    ![Story map](../assets/diagram-design/dark/design_story_map.png#only-dark)
 
     `design_story_map` · Story map
 
--   ![Database schema](../assets/diagram-design/design_db_schema.png)
+-   ![Database schema](../assets/diagram-design/design_db_schema.png#only-light)
+    ![Database schema](../assets/diagram-design/dark/design_db_schema.png#only-dark)
 
     `design_db_schema` · Database schema
 
--   ![SBGN](../assets/diagram-design/design_sbgn.png)
+-   ![SBGN](../assets/diagram-design/design_sbgn.png#only-light)
+    ![SBGN](../assets/diagram-design/dark/design_sbgn.png#only-dark)
 
     `design_sbgn` · SBGN
 
--   ![Requirement traceability](../assets/diagram-design/design_requirement_traceability.png)
+-   ![Requirement traceability](../assets/diagram-design/design_requirement_traceability.png#only-light)
+    ![Requirement traceability](../assets/diagram-design/dark/design_requirement_traceability.png#only-dark)
 
     `design_requirement_traceability` · Requirement traceability
 
--   ![Event modeling](../assets/diagram-design/design_event_modeling.png)
+-   ![Event modeling](../assets/diagram-design/design_event_modeling.png#only-light)
+    ![Event modeling](../assets/diagram-design/dark/design_event_modeling.png#only-dark)
 
     `design_event_modeling` · Event modeling
 
--   ![Unit Grid](../assets/diagram-design/design_unit_grid.png)
+-   ![Unit Grid](../assets/diagram-design/design_unit_grid.png#only-light)
+    ![Unit Grid](../assets/diagram-design/dark/design_unit_grid.png#only-dark)
 
     `design_unit_grid` · Unit Grid
 
--   ![Schedule network](../assets/diagram-design/design_schedule_network.png)
+-   ![Schedule network](../assets/diagram-design/design_schedule_network.png#only-light)
+    ![Schedule network](../assets/diagram-design/dark/design_schedule_network.png#only-dark)
 
     `design_schedule_network` · Schedule network
 
--   ![Packet structure](../assets/diagram-design/design_packet_structure.png)
+-   ![Packet structure](../assets/diagram-design/design_packet_structure.png#only-light)
+    ![Packet structure](../assets/diagram-design/dark/design_packet_structure.png#only-dark)
 
     `design_packet_structure` · Packet structure
 
--   ![Procedure chart](../assets/diagram-design/design_procedure_chart.png)
+-   ![Procedure chart](../assets/diagram-design/design_procedure_chart.png#only-light)
+    ![Procedure chart](../assets/diagram-design/dark/design_procedure_chart.png#only-dark)
 
     `design_procedure_chart` · Procedure chart
 
 </div>
+
+## Dark skin
+
+`uml_mcp_plugin_diagram_design.theme.dark(svg)` recolours a drawing made in the default skin
+to the dark skin of the upstream `style-guide.md`: each role (paper, ink, muted, accent, link,
+the series palette) gets its dark value, and `rgba(45,49,66, a)` ink tints become
+`rgba(245,245,245, a)`. White counts as a lifted node surface on shapes and as text on an ink
+or accent fill inside `<text>` (or a `<style>` rule that sets a font). Colours outside the
+palette are left alone. The README and this gallery use it for their dark previews; a test
+fails if a newly vendored example uses a colour without a dark value.
 
 ## Updating from upstream
 
@@ -348,5 +413,6 @@ drawing uses moves into an SVG `<style>`, HTML entities and boolean attributes b
 one-line HTML labels become `<text>`. Every example must pass the plugin's own validator.
 
 Not ported: the upstream onboarding flow and brand profiles, Mermaid/draw.io/Excalidraw/PlantUML
-importers, the animation controller, dark and "full" variants, and its PNG/PDF exporters
+importers, the animation controller, the "full" variants and the hand-made dark example pages
+(the [dark skin](#dark-skin) recolours the light examples instead), and its PNG/PDF exporters
 (UML-MCP renders PNG itself).
