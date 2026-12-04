@@ -53,7 +53,8 @@ def test_interactive_html_export_is_offline(d3_plugin):
     page = base64.b64decode("".join(parts)).decode()
     assert page.startswith("<!doctype html>")
     assert "cdn.jsdelivr.net" not in page
-    assert "Save HTML" in page and "Save PNG" in page
+    # the shared helper builds the Export menu (SVG, PNG, interactive HTML)
+    assert "UmlInteract.create" in page and "HTML (interactive)" in page
 
 
 def test_themes_override_previously_prepared_sources():
