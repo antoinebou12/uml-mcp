@@ -636,7 +636,7 @@ var UmlInteract = (function () {
       b.type = 'button';
       b.id = id;
       if (label) { b.setAttribute('aria-label', label); b.title = label; }
-      b.addEventListener('click', function (e) { e.stopPropagation(); fn(e); });
+      b.addEventListener('click', function (e) { e.stopPropagation(); if (!b.closest('details.ix-menu')) closeMenus(); fn(e); });
       return b;
     }
     function menu(id, label) {
