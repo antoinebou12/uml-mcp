@@ -364,6 +364,12 @@ def _fold_transform(page) -> str:
     return page.get_attribute(".ix-fold", "transform") or ""
 
 
+def _fold_x(transform: str) -> float:
+    found = re.search(r"translate\(([\d.]+)", transform)
+    assert found, transform
+    return float(found.group(1))
+
+
 def test_fold_hook_places_buttons_and_they_grow_when_zoomed_out():
     with playwright.sync_playwright() as pw:
         browser, page, errors = _open(
@@ -378,7 +384,7 @@ def test_fold_hook_places_buttons_and_they_grow_when_zoomed_out():
         transform = _fold_transform(page)
         # fitted height-wise, the 1600-unit drawing is zoomed out: the button grows
         assert "scale(" in transform
-        x = float(re.search(r"translate\(([\d.]+)", transform).group(1))
+        x = _fold_x(transform)
         assert 15 < x < 40  # after the group's name, not at the top-right corner
         page.evaluate("ix.setView({k: 1, x: 0, y: 0})")
         assert "scale(" not in _fold_transform(page)
@@ -386,7 +392,7 @@ def test_fold_hook_places_buttons_and_they_grow_when_zoomed_out():
         page.evaluate(
             "document.querySelector('.name').setAttribute('x', '100'); ix.placeFolds()"
         )
-        x2 = float(re.search(r"translate\(([\d.]+)", _fold_transform(page)).group(1))
+        x2 = _fold_x(_fold_transform(page))
         assert x2 > x + 50
         assert not errors, errors
         browser.close()
@@ -394,7 +400,9 @@ def test_fold_hook_places_buttons_and_they_grow_when_zoomed_out():
 
 def test_fit_by_width_starts_a_tall_drawing_at_the_top():
     with playwright.sync_playwright() as pw:
-        browser, page, errors = _open(pw, _options_page("fitMode: 'width', maxFit: 4"), 800, 500)
+        browser, page, errors = _open(
+            pw, _options_page("fitMode: 'width', maxFit: 4"), 800, 500
+        )
         view = page.evaluate("ix.view()")
         assert view["k"] == pytest.approx((800 - 32) / 400, rel=0.01)
         assert view["y"] == pytest.approx(16)
