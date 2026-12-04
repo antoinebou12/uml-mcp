@@ -20,28 +20,28 @@
       "type": "context",
       "description": "Writes valid agent_trace JSON for uml-mcp (diagram_type=agent_trace, bundled plugin trace). Use when the user asks for an agent run trace: LLM calls, tool calls, retrievals and sub-agents on a timeline with tokens and cost; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/agent_trace/SKILL.md",
-      "sha256": "667220653426db55e1f0e83dc0b4a99c9a9ce5b4174269d93dd6cf81c41a010f"
+      "sha256": "12511621ce3485ff89283b2cbb1ff6a7e6c9d21164c931ee85399be664e0f3db"
     },
     {
       "name": "archify_architecture",
       "type": "context",
       "description": "Writes valid archify_architecture JSON for uml-mcp (diagram_type=archify_architecture, bundled plugin archify). Use when the user asks for an architecture overview with colour-coded dashed groups, legend and presets; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/archify_architecture/SKILL.md",
-      "sha256": "50cec98c4018a841b514dd9935146b365649cb6f5906a60126ed265a04cb5b4d"
+      "sha256": "76f23add5139d7ab032237222f4fbb8d7ac076f81342bc8de24cea3652b8cc6e"
     },
     {
       "name": "archify_sequence",
       "type": "context",
       "description": "Writes valid archify_sequence JSON for uml-mcp (diagram_type=archify_sequence, bundled plugin archify). Use when the user asks for a sequence diagram of calls and replies between participants; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/archify_sequence/SKILL.md",
-      "sha256": "3f2d126b26070a4bb10f90289d9ea121269864732ec6082a2ccc4d9e746ac5ba"
+      "sha256": "c3f166bcdba2201214a98a76856e1bd6d0d40cf1dbbb2337fa5984c7792eeeb7"
     },
     {
       "name": "archify_workflow",
       "type": "context",
       "description": "Writes valid archify_workflow JSON for uml-mcp (diagram_type=archify_workflow, bundled plugin archify). Use when the user asks for a workflow or process with steps grouped into stages, top to bottom; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/archify_workflow/SKILL.md",
-      "sha256": "d2e8818fe91d9f58230cb473b6b815fa7db829cb5812d37dc3c567f31d4e1be8"
+      "sha256": "1553d18181663408e8f16e42b50cc3a96dc5612a37f521f591b57be53bc9bae3"
     },
     {
       "name": "blockdiag",
@@ -69,7 +69,7 @@
       "type": "context",
       "description": "Writes valid c4_model JSON for uml-mcp (diagram_type=c4_model, bundled plugin c4). Use when the user asks for a C4 model to explore: system context, then containers, then components; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/c4_model/SKILL.md",
-      "sha256": "efc9c6af710413d7cad2d235b0a627053e71dad867299a97f8005e600d91d717"
+      "sha256": "562233431bec56dde9733fa403cc81412c0b14068ad1bf12a3dc6e6caf131beb"
     },
     {
       "name": "c4plantuml",
@@ -104,28 +104,28 @@
       "type": "context",
       "description": "Writes valid d3_architecture JSON for uml-mcp (diagram_type=d3_architecture, bundled plugin d3). Use when the user asks for a cloud or system architecture with provider and brand logos; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/d3_architecture/SKILL.md",
-      "sha256": "14e542ae1735ff0632a6756febc4117f5f4fd27ac9d4c19e5b735e136aa59573"
+      "sha256": "57d6206931338f9ec8a2d9a48085f9fcedb1e30a68036b884dfe5742d9e95f22"
     },
     {
       "name": "d3_force",
       "type": "context",
       "description": "Writes valid d3_force JSON for uml-mcp (diagram_type=d3_force, bundled plugin d3). Use when the user asks for a force-directed network or dependency graph; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/d3_force/SKILL.md",
-      "sha256": "1cdef5fc3bfbb9132e25d3606dc822bc45c1d9edf7e346545c84c094a58f4b8e"
+      "sha256": "68e28d5da9cc69a6ddde2153e14cadf7730f780d8bcf84f176f46655901452b0"
     },
     {
       "name": "d3_topology",
       "type": "context",
       "description": "Writes valid d3_topology JSON for uml-mcp (diagram_type=d3_topology, bundled plugin d3). Use when the user asks for a deployment or network topology flowing top to bottom; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/d3_topology/SKILL.md",
-      "sha256": "e81872cb355e941c799bac4a8b7bb09e1a6a596874caf686f7fd1b17c28648de"
+      "sha256": "e4e50a774c56ba5fad94ca22df17c711519c2bb9420e36fe4ef2f275b8660d5a"
     },
     {
       "name": "db_schema",
       "type": "context",
       "description": "Writes valid db_schema SQL DDL or JSON for uml-mcp (diagram_type=db_schema, bundled plugin schema). Use when the user asks for a database schema or ER diagram from SQL DDL or a list of tables; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/db_schema/SKILL.md",
-      "sha256": "6afc0659856df70edfff676dea427776050e2b756578e32e2a2b8fa41ef6f42e"
+      "sha256": "9239574ae179070e7310f9bca1430b7ae83e0f57c72bbd9933f7c50086a876dd"
     },
     {
       "name": "dbml",
@@ -139,7 +139,7 @@
       "type": "context",
       "description": "Writes valid dependency_graph JSON for uml-mcp (diagram_type=dependency_graph, bundled plugin deps). Use when the user asks for the dependency tree of a project from its package.json, pyproject.toml, requirements.txt or a lock file; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/dependency_graph/SKILL.md",
-      "sha256": "a6dec26ebb289ba3dc4f587cd7c64625abc72539654498556cd615415219c1b9"
+      "sha256": "e02d516038887a10a3997e8df41ac8e4a09faf639e7c04e03ec4a377e9a0aa74"
     },
     {
       "name": "deployment",
@@ -566,14 +566,14 @@
       "type": "context",
       "description": "Writes valid llm_2d JSON for uml-mcp (diagram_type=llm_2d, bundled plugin llm-visualizer). Use when the user asks for a neural network or LLM architecture as a 2D map, or an autoencoder, VAE or GAN; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/llm_2d/SKILL.md",
-      "sha256": "f5fbc52dafe0f542a7daae99f6e14f4fc06a703fd7cb1bd73c811adb5545bad1"
+      "sha256": "14a1a384dc5336b3a2eab5d7505eaa26be17b8aaec82115cd6840c130fe62853"
     },
     {
       "name": "llm_3d",
       "type": "context",
       "description": "Writes valid llm_3d JSON for uml-mcp (diagram_type=llm_3d, bundled plugin llm-visualizer). Use when the user asks for the same model as a rotatable 3D scene: layer panels, with encoder and decoder funnels; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/llm_3d/SKILL.md",
-      "sha256": "19c6721cea571e2a8aba7cfd7db227e5f47fd861b289778665d8f070d7cd0f54"
+      "sha256": "d042f617b48ec4500e682c47328ab415385141a51f05cb5b70e97329929e192f"
     },
     {
       "name": "mcp-python",
@@ -671,7 +671,7 @@
       "type": "context",
       "description": "Writes valid stack_diagram JSON for uml-mcp (diagram_type=stack_diagram, bundled plugin stack-diagram). Use when the user asks for a stack or cloud diagram with icon tiles, nested vendor and region groups; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/stack_diagram/SKILL.md",
-      "sha256": "5af978a13942aeedf0e7064fe13d2e4c3042a5a176acf9f525de1e46819f4bf2"
+      "sha256": "fba81ce221a60f3f9311b7cb9922b821346ce33586f26567a1cea0c827a0b497"
     },
     {
       "name": "state",
@@ -685,7 +685,7 @@
       "type": "context",
       "description": "Writes valid state_machine JSON for uml-mcp (diagram_type=state_machine, bundled plugin statechart). Use when the user asks for a state machine or statechart (order lifecycle, traffic light, UI flow) to read or step through; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/state_machine/SKILL.md",
-      "sha256": "489754314dd6333fb398462c435862e2188988f504a832032aa675c03e0d23e8"
+      "sha256": "ca95960f4162a2d7b18a283beae50498138fe5ce5d23ff41cd13a72c05489ee8"
     },
     {
       "name": "structurizr",
@@ -720,7 +720,7 @@
       "type": "context",
       "description": "Writes valid timeline JSON for uml-mcp (diagram_type=timeline, bundled plugin timeline). Use when the user asks for a project timeline, product roadmap or Gantt-style plan with swimlanes, milestones and dependencies; then call validate_uml, then generate_uml_image (chat PNG) or generate_uml with output_format html (interactive MCP App page).",
       "url": "https://raw.githubusercontent.com/antoinebou12/uml-mcp/main/.skill/skills/timeline/SKILL.md",
-      "sha256": "f06705c03ece6b8325e6e387a1a924aff9a3ace78454a543cc28caa519134dd7"
+      "sha256": "3b030af627c1d309732dda174af147cb9a2410035d0d23a5aabf16ef39de95cc"
     },
     {
       "name": "uml-diagramming",
