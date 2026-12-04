@@ -10,6 +10,9 @@ from html import escape
 from importlib.resources import files
 from typing import Any
 
+from mcp_core.plugins.interact import INTERACT_CSS, with_interact
+
+from . import svg
 from .glyphs import GLYPHS
 from .model import LLMSpec
 
@@ -34,8 +37,10 @@ def json_for_script(data: Any) -> str:
 
 
 def page(spec: LLMSpec, *, initial_mode: str) -> str:
-    runtime = asset("viewer.js")
-    style = asset("viewer.css")
+    # The shared helper (zoom, Show menu, Screenshot, Export, the MCP App bridge) leads
+    # the one hashed script; its stylesheet joins the one hashed <style>.
+    runtime = with_interact(asset("viewer.js"))
+    style = asset("viewer.css") + INTERACT_CSS
     csp = (
         "default-src 'none'; "
         f"script-src 'sha256-{_hash(runtime)}'; "
@@ -46,7 +51,17 @@ def page(spec: LLMSpec, *, initial_mode: str) -> str:
     subtitle = (
         f'<p class="subtitle">{escape(spec.subtitle)}</p>' if spec.subtitle else ""
     )
-    data = spec.as_dict() | {"initialMode": initial_mode, "glyphs": GLYPHS}
+    data = spec.as_dict() | {
+        "initialMode": initial_mode,
+        "glyphs": GLYPHS,
+        # the static drawings back Export SVG/PNG; the page drops hidden layers from them
+        "svg": {
+            "2d": svg.render_2d(spec, marked=True),
+            "3d": svg.render_3d(spec, marked=True),
+        },
+        "svgTheme": svg.svg_theme(spec),
+        "palettes": svg.PALETTES,
+    }
     return (
         "<!doctype html>\n"
         f'<html lang="en" class="{spec.theme}"><head><meta charset="utf-8">'
@@ -58,12 +73,13 @@ def page(spec: LLMSpec, *, initial_mode: str) -> str:
         '<div class="toolbar" role="toolbar" aria-label="Viewer controls">'
         '<div class="segmented"><button id="mode-2d" type="button">2D</button>'
         '<button id="mode-3d" type="button">3D</button></div>'
-        '<button id="reset" type="button">Reset view</button>'
         '<button id="theme" type="button">Theme</button></div></header>'
         '<main><section class="stage" aria-label="Interactive LLM architecture">'
         '<canvas id="scene" tabindex="0" aria-label="LLM architecture canvas"></canvas>'
         '<p id="hint" class="hint"></p></section>'
-        '<aside><div><span class="eyebrow">LAYERS</span><nav id="layers" '
+        '<aside><div><span class="eyebrow">KINDS</span><div id="kinds" class="kinds" '
+        'role="group" aria-label="Show or hide layer kinds"></div></div>'
+        '<div><span class="eyebrow">LAYERS</span><nav id="layers" '
         'aria-label="Model layers"></nav></div><section id="inspector" aria-live="polite">'
         '<span class="eyebrow">INSPECTOR</span><h2 id="inspect-title">Select a layer</h2>'
         '<dl><div><dt>Kind</dt><dd id="inspect-kind">—</dd></div>'
@@ -71,7 +87,8 @@ def page(spec: LLMSpec, *, initial_mode: str) -> str:
         '<div><dt>Repeat</dt><dd id="inspect-repeat">—</dd></div></dl>'
         '<p id="inspect-note">Click a layer in the scene or the list.</p></section></aside></main>'
         '<footer><output id="status" aria-live="polite"></output>'
-        "<span>Drag to orbit or pan · wheel to zoom · click to inspect</span></footer>"
+        "<span>Drag to orbit or pan · wheel to zoom · hover for details · click to inspect"
+        "</span></footer>"
         f'<script type="application/json" id="spec">{json_for_script(data)}</script>'
         f"<script>{runtime}</script></body></html>\n"
     )

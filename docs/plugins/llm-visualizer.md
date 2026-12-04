@@ -54,11 +54,25 @@ the chat's MCP App viewer, the layer list hides and labels scale with the zoom.
 Limits: 64 layers
 (`plugins.settings.llm-visualizer.max_layers` can lower it) and 160 connections.
 
-## Controls
+## Interactions
 
-| Action | 2D | 3D |
-| --- | --- | --- |
-| Drag | Pan | Orbit (Shift+drag pans) |
-| Wheel | Zoom | Zoom |
-| Click | Inspect layer | Inspect layer |
-| Arrow keys, `+`, `-`, `0` | Pan, zoom, reset | Orbit, zoom, reset |
+The page uses the [shared interactive controls](interactivity.md) in its toolbar, next to
+the 2D/3D switch and the theme toggle. The canvas keeps its own camera; the helper drives it.
+
+| Control | What it does |
+| --- | --- |
+| Drag | 2D: pan. 3D: orbit (Shift+drag pans) |
+| Wheel, pinch, `−` / `+` buttons, `-` / `+` keys | Zoom around the pointer (buttons and keys: the centre); the readout shows the zoom |
+| Fit, `0` | Frame the whole model (3D keeps the camera angle) |
+| Reset | Default camera angle, framed, everything shown again |
+| Arrow keys (canvas focused) | 2D: pan. 3D: orbit (Shift pans) |
+| Hover a layer | Tooltip with name, kind, group, shape, repeat, note, inputs and outputs; its connections stay lit and the rest dims. No click needed |
+| Click a layer (canvas or Layers list) | Inspect it in the side panel |
+| Kinds chips, Show ▾ → Kinds | Hide or show every layer of a kind (`aria-pressed` toggles); edges into hidden layers go too, so nothing dangles |
+| Group `−` / `+N` button (2D), group label ▾/▸ (3D), Show ▾ → Blocks | Collapse a group (a repeated transformer block) into one box; edges from outside land on it |
+| Show all, Esc | Undo every hide and collapse; Esc closes menus and the tooltip |
+| Screenshot | PNG of the canvas as it is now (zoom, angle, hidden layers) |
+| Export ▾ → SVG, PNG | The static drawing of the current view (2D map or isometric 3D) in the current theme, without hidden layers; a collapsed group keeps its box with a layer count |
+| Export ▾ → HTML | A self-contained copy that reopens offline with the same view, mode, theme, selection, hidden kinds and collapsed groups |
+
+Inside the chat's MCP App viewer the exports go through the host's download bridge.

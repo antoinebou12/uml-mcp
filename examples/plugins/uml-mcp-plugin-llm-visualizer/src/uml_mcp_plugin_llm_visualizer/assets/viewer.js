@@ -10,6 +10,28 @@
   const view = { mode: spec.initialMode === "2d" ? "2d" : "3d", yaw: -0.6, pitch: 0.5, zoom: 1, panX: 0, panY: 0 };
   let selected = null;
   let W = 0, H = 0, hits = [];
+  // Reader state shared with the interactivity helper (UmlInteract): layers hidden by the
+  // Kinds legend, collapsed groups, the item under the pointer, and whether the view is fitted.
+  const hidden = new Set();
+  let folded = new Set(), hover = null, fitted = true, ix = null;
+  const groupById = new Map(spec.groups.map((g) => [g.id, g]));
+  const shown = (id) => !hidden.has(id) && !folded.has(byId.get(id).group);
+  // What an edge end attaches to: the layer, its collapsed group ("G:id"), or nothing.
+  const endKey = (id) => (hidden.has(id) ? null : folded.has(byId.get(id).group) ? "G:" + byId.get(id).group : "L:" + id);
+  // Edges still drawn, with resolved ends; edges inside one collapsed group disappear.
+  const liveEdges = () => spec.connections.map((e) => ({ e, a: endKey(e.from), b: endKey(e.to) })).filter((v) => v.a && v.b && v.a !== v.b);
+  let rel = null;  // keys related to the hovered item (null: nothing hovered)
+  function related() {
+    if (!hover) return null;
+    const keys = new Set([hover.key]), edges = new Set();
+    if (hover.type === "group" && !folded.has(hover.id)) layers.forEach((l) => { if (l.group === hover.id && shown(l.id)) keys.add("L:" + l.id); });
+    liveEdges().forEach((v) => {
+      if (v.a === hover.key || v.b === hover.key) { edges.add(v.e); keys.add(v.a === hover.key ? v.b : v.a); }
+      else if (hover.type === "group" && keys.has(v.a) && keys.has(v.b)) edges.add(v.e);
+    });
+    return { keys, edges };
+  }
+  const dim = (on) => { ctx.globalAlpha = rel && !on ? 0.2 : 1; };
 
   // ---- layout -------------------------------------------------------------
   const PER = 6, CW = 300, CH = 108, GX = 344, GY = 128, GLYPH = 52, FLOW_CARD = [236, 108];
@@ -68,7 +90,7 @@
       if (!mem.length) return;
       const low = FLOW && mem.some((p) => layers[p.i].kind === "vector") ? 44 : 0;
       const x0 = Math.min(...mem.map((p) => p.x)) - PADG, y0 = Math.min(...mem.map((p) => p.y)) - PADG - HEADG;
-      groupBoxes.push({ g, x: x0, y: y0, w: Math.max(...mem.map((p) => p.x + p.w)) + PADG - x0, h: Math.max(...mem.map((p) => p.y + p.h)) + PADG + low - y0 });
+      groupBoxes.push({ g, x: x0, y: y0, w: Math.max(...mem.map((p) => p.x + p.w)) + PADG - x0, h: Math.max(...mem.map((p) => p.y + p.h)) + PADG + low - y0, n: mem.length });
     });
     const rects = [...pos2d.values(), ...groupBoxes];
     let minX = Math.min(...rects.map((r) => r.x)), minY = Math.min(...rects.map((r) => r.y));
@@ -150,13 +172,19 @@
   };
 
   // ---- fit ----------------------------------------------------------------
+  // Fit keeps the 3D camera angle; reset also returns to the default angle.
   function reset() {
+    if (view.mode === "3d") { view.yaw = 0.95; view.pitch = 0.32; }
+    fitView();
+  }
+  function fitView() {
+    fitted = true;
     view.panX = view.panY = 0;
     if (view.mode === "2d") {
       view.zoom = Math.max(0.2, Math.min((W - 80) / bounds2d.w, (H - 80) / bounds2d.h, 1.6));
       return;
     }
-    view.yaw = 0.95; view.pitch = 0.32; view.zoom = 1;
+    view.zoom = 1;
     const pts = [];
     layers.forEach((l) => {
       const b = box3d.get(l.id);
@@ -170,6 +198,16 @@
     // proj() at zoom 1 is centred on the viewport, so the offset scales with the new zoom
     view.panX = -((lo[0] + hi[0]) / 2 - W / 2) * view.zoom;
     view.panY = -((lo[1] + hi[1]) / 2 - H / 2) * view.zoom;
+  }
+  // Zoom by f around a point of the canvas (its centre by default); both projections are
+  // linear in zoom about the pan offset, so one formula serves 2D and 3D.
+  function zoomAt(f, px, py) {
+    const nz = Math.max(0.15, Math.min(6, view.zoom * f)), r = nz / view.zoom;
+    const cx = px == null ? W / 2 : px, cy = py == null ? H / 2 : py;
+    view.panX = cx - W / 2 - (cx - W / 2 - view.panX) * r;
+    view.panY = cy - H / 2 - (cy - H / 2 - view.panY) * r;
+    view.zoom = nz; fitted = false;
+    render();
   }
 
   // ---- drawing ------------------------------------------------------------
@@ -185,11 +223,14 @@
     ctx.font = `${size}px system-ui,sans-serif`;
     const w = ctx.measureText(text).width + size;
     if (align === "left") x += w / 2;
-    ctx.fillStyle = css("--panel"); ctx.globalAlpha = 0.9;
-    ctx.fillRect(x - w / 2, y - size * 0.85, w, size * 1.7); ctx.globalAlpha = 1;
+    const alpha = ctx.globalAlpha;
+    ctx.fillStyle = css("--panel"); ctx.globalAlpha = 0.9 * alpha;
+    ctx.fillRect(x - w / 2, y - size * 0.85, w, size * 1.7); ctx.globalAlpha = alpha;
     ctx.fillStyle = color; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(text, x, y);
+    return [[x - w / 2, y - size * 0.85], [x + w / 2, y - size * 0.85], [x + w / 2, y + size * 0.85], [x - w / 2, y + size * 0.85]];
   }
+  const rectPoly = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 
   // The kind's pictogram (shared with the static SVG): primitives in a unit box.
   function drawGlyph(kind, color, x, y, s) {
@@ -242,11 +283,16 @@
     }
   }
 
+  // A group container; collapsed, it stands in for its layers with a count. The ± button
+  // in its corner collapses and expands it (the Show menu does the same).
   function drawGroup2d(b, P, z) {
+    const shut = folded.has(b.g.id), key = "G:" + b.g.id;
+    if (!shut && !layers.some((l) => l.group === b.g.id && shown(l.id))) return;
     const [x, y] = P(b.x, b.y), w = b.w * z, h = b.h * z;
+    dim(!rel || rel.keys.has(key) || layers.some((l) => l.group === b.g.id && rel.keys.has("L:" + l.id)));
     ctx.beginPath(); ctx.roundRect(x, y, w, h, 16 * z);
-    ctx.fillStyle = rgba(b.g.color, 0.07); ctx.fill();
-    ctx.strokeStyle = rgba(b.g.color, 0.7); ctx.lineWidth = 1.4; ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = rgba(b.g.color, shut ? 0.2 : 0.07); ctx.fill();
+    ctx.strokeStyle = rgba(b.g.color, shut ? 1 : 0.7); ctx.lineWidth = shut ? 2 : 1.4; ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
     ctx.fillStyle = b.g.color; ctx.font = `700 ${13 * z}px system-ui,sans-serif`;
     ctx.fillText(fit(b.g.label, w - 90 * z), x + 14 * z, y + 21 * z);
@@ -255,6 +301,26 @@
       ctx.font = `700 ${14 * z}px system-ui,sans-serif`; ctx.textAlign = "right";
       ctx.fillText(text, x + w - 14 * z, y + h - 12 * z);
     }
+    if (shut) {
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = css("--text");
+      ctx.font = `700 ${15 * z}px system-ui,sans-serif`;
+      ctx.fillText(fit(`${b.n} layers collapsed`, w - 20 * z), x + w / 2, y + h / 2);
+    }
+    hits.push({ type: "group", id: b.g.id, poly: rectPoly(x, y, w, h) });
+    ctx.globalAlpha = 1;
+  }
+  function drawFold2d(b, P, z) {
+    const shut = folded.has(b.g.id);
+    if (!shut && !layers.some((l) => l.group === b.g.id && shown(l.id))) return;
+    // sized with the zoom (within limits) so it stays in the group's header row
+    const k = Math.max(0.55, Math.min(1, z)), [x, y] = P(b.x + b.w, b.y);
+    const bw = 30 * k, bh = 20 * k, fx = x - bw - 8 * k, fy = y + 4 * Math.min(1, z);
+    ctx.beginPath(); ctx.roundRect(fx, fy, bw, bh, 5 * k);
+    ctx.fillStyle = css("--panel"); ctx.fill();
+    ctx.strokeStyle = rgba(b.g.color, 0.9); ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = css("--text"); ctx.font = `600 ${12 * k}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(shut ? `+${b.n}` : "−", fx + bw / 2, fy + bh / 2 + 1);
+    hits.push({ type: "fold", id: b.g.id, poly: rectPoly(fx, fy, bw, bh) });
   }
 
   function draw2d() {
@@ -262,8 +328,12 @@
     const P = (x, y) => [ox + x * z, oy + y * z];
     const color = css("--line");
     groupBoxes.forEach((b) => drawGroup2d(b, P, z));
-    for (const e of spec.connections) {
-      const s = pos2d.get(e.from), t = pos2d.get(e.to), n = Math.abs(t.r - s.r);
+    // an end in a collapsed group lands on the group's box, at the layer's column
+    const boxes = new Map(groupBoxes.map((b) => [b.g.id, b]));
+    const rectOf = (key, id) => (key[0] === "G" ? { ...boxes.get(key.slice(2)), r: pos2d.get(id).r } : pos2d.get(id));
+    for (const { e, a: ka, b: kb } of liveEdges()) {
+      const s = rectOf(ka, e.from), t = rectOf(kb, e.to), n = Math.abs(t.r - s.r);
+      dim(!rel || rel.edges.has(e));
       const gridVertical = !FLOW && Math.abs(t.x - s.x) < 10, arch = FLOW && n > 1;
       let a, c, mx, my, angle, side = false;
       ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 2; ctx.setLineDash(e.style === "dashed" ? [7, 6] : []);
@@ -319,10 +389,12 @@
       if (e.label) tag(e.label, mx, my, css("--muted"), Math.max(6.5, Math.min(12, 11.5 * z)), side ? "left" : "center");
     }
     for (const l of layers) {
+      if (!shown(l.id)) continue;
       const p = pos2d.get(l.id), [x, y] = P(p.x, p.y), w = p.w * z, h = p.h * z, sel = l.id === selected;
+      dim(!rel || rel.keys.has("L:" + l.id));
       if (FLOW && KIND_DIMS[l.kind]) {
         drawShape2d(l, x, y, w, h, z, sel);
-        hits.push({ id: l.id, poly: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] });
+        hits.push({ type: "layer", id: l.id, poly: rectPoly(x, y, w, h) });
         continue;
       }
       ctx.fillStyle = css("--panel"); ctx.strokeStyle = sel ? css("--accent") : css("--border");
@@ -340,8 +412,10 @@
       ctx.fillStyle = css("--muted"); ctx.font = `${12 * z}px system-ui,sans-serif`;
       ctx.fillText(fit(subText(l), room), x + 18 * z, y + 78 * z);
       if (l.note) ctx.fillText(fit(l.note, room), x + 18 * z, y + 94 * z);
-      hits.push({ id: l.id, poly: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] });
+      hits.push({ type: "layer", id: l.id, poly: rectPoly(x, y, w, h) });
     }
+    ctx.globalAlpha = 1;
+    groupBoxes.forEach((b) => drawFold2d(b, P, z));
   }
 
   function rgba(hex, a) {
@@ -362,7 +436,7 @@
       trace(s.pts);
       ctx.fillStyle = rgba(l.color, sel ? 0.3 : 0.16); ctx.fill();
       ctx.strokeStyle = sel ? css("--accent") : rgba(l.color, 0.9); ctx.lineWidth = sel ? 3 : 1.6; ctx.stroke();
-      hits.push({ id: l.id, poly: s.pts.map((p) => [p[0], p[1]]) });
+      hits.push({ type: "layer", id: l.id, poly: s.pts.map((p) => [p[0], p[1]]) });
     }
     // activation dots on the larger face
     const [w, h, z] = w0 >= w1 ? [w0, h0, z0] : [w1, h1, z1];
@@ -391,23 +465,37 @@
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
     }
 
-    // group containers as tinted slabs on the floor around their panels
+    // group containers as tinted slabs on the floor around their panels; the slab's
+    // label (with ▾/▸) collapses the group into one block panel
+    const blocks = new Map(), folds = [];
     spec.groups.forEach((g) => {
-      const mem = layers.filter((l) => l.group === g.id).map((l) => box3d.get(l.id));
-      if (!mem.length) return;
+      const ls = layers.filter((l) => l.group === g.id), mem = ls.map((l) => box3d.get(l.id)), shut = folded.has(g.id), key = "G:" + g.id;
+      if (!mem.length || (!shut && !ls.some((l) => shown(l.id)))) return;
       const z0 = Math.min(...mem.map((b) => b.z)) - 70, z1 = Math.max(...mem.map((b) => b.z)) + 70, hx = 175;
+      dim(!rel || rel.keys.has(key) || ls.some((l) => rel.keys.has("L:" + l.id)));
       trace([proj(-hx, 0, z0), proj(hx, 0, z0), proj(hx, 0, z1), proj(-hx, 0, z1)]);
       ctx.fillStyle = rgba(g.color, 0.16); ctx.fill();
       ctx.strokeStyle = rgba(g.color, 0.9); ctx.lineWidth = 1.6; ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
       const p = proj(hx - 10, 0, z0);
-      tag(g.label + (g.repeat > 1 ? ` ×${g.repeat}` : ""), p[0] - 30, p[1] + 14, g.color, size3d());
+      folds.push({ g, x: p[0] - 30, y: p[1] + 14, alpha: ctx.globalAlpha });
+      if (shut) {
+        const hy = Math.max(...mem.map((b) => b.hy)), bx = mem.reduce((s, b) => s + b.x, 0) / mem.length;
+        blocks.set(g.id, { x: bx, y: hy, z: (z0 + z1) / 2, hx: Math.max(...mem.map((b) => b.hx)), hy, g, n: ls.length });
+      }
+      ctx.globalAlpha = 1;
     });
+    const endAt = (key, id, out) => {
+      if (key[0] === "G") { const k = blocks.get(key.slice(2)); return proj(k.x, k.y, k.z); }
+      const b = box3d.get(id);
+      return out ? proj(b.x, b.y, zOut(b, byId.get(id))) : proj(b.x, b.y, zIn(b));
+    };
 
     // data flow: connectors between panel centres, behind the glass
     const color = css("--line");
-    for (const e of spec.connections) {
-      const s = box3d.get(e.from), t = box3d.get(e.to);
-      const a = proj(s.x, s.y, zOut(s, byId.get(e.from))), c = proj(t.x, t.y, zIn(t));
+    for (const { e, a: ka, b: kb } of liveEdges()) {
+      const s = ka[0] === "G" ? {} : box3d.get(e.from), t = kb[0] === "G" ? {} : box3d.get(e.to);
+      const a = endAt(ka, e.from, true), c = endAt(kb, e.to, false);
+      dim(!rel || rel.edges.has(e));
       ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 2; ctx.setLineDash(e.style === "dashed" ? [7, 6] : []);
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); ctx.setLineDash([]);
       arrowHead(c[0], c[1], Math.atan2(c[1] - a[1], c[0] - a[0]));
@@ -416,16 +504,32 @@
       // zoomed out (a small chat frame) the 2D view carries the edge labels instead
       if (e.label && view.zoom >= 0.6) tag(e.label, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2 - 12 + lane * 20, css("--muted"), size3d());
     }
+    ctx.globalAlpha = 1;
 
     const items = [];
+    blocks.forEach((k) => items.push({ block: k, depth: rot(k.x, k.y, k.z)[2] }));
     layers.forEach((l) => {
+      if (!shown(l.id)) return;
       const b = box3d.get(l.id);
       if (b.taper) { items.push({ l, b, z: b.z, front: true, funnel: true, depth: rot(b.x, b.y, b.z)[2] }); return; }
       for (let i = copies(l) - 1; i >= 0; i--) items.push({ l, b, z: b.z + i * STACK, front: i === 0, depth: rot(b.x, b.y, b.z + i * STACK)[2] });
     });
     items.sort((p, q) => q.depth - p.depth);
-    for (const { l, b, z, front, funnel } of items) {
-      if (funnel) { drawFunnel(l, b); continue; }
+    for (const { l, b, z, front, funnel, block } of items) {
+      if (block) {
+        // a collapsed group: one solid panel in its colour, standing in for the layers
+        const panel = quad(block, block.z, -block.hx, block.hx, 0, block.hy * 2);
+        dim(!rel || rel.keys.has("G:" + block.g.id));
+        trace(panel); ctx.fillStyle = rgba(block.g.color, 0.32); ctx.fill();
+        ctx.strokeStyle = block.g.color; ctx.lineWidth = 2; ctx.stroke();
+        const p = proj(block.x, block.hy, block.z);
+        tag(`${block.n} layers`, p[0], p[1], css("--text"), size3d());
+        hits.push({ type: "group", id: block.g.id, poly: panel.map((q) => [q[0], q[1]]) });
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      dim(!rel || rel.keys.has("L:" + l.id));
+      if (funnel) { drawFunnel(l, b); ctx.globalAlpha = 1; continue; }
       const sel = l.id === selected, panel = quad(b, z, -b.hx, b.hx, 0, b.hy * 2);
       trace(panel);
       ctx.fillStyle = rgba(l.color, sel ? 0.28 : front ? 0.14 : 0.07); ctx.fill();
@@ -441,14 +545,24 @@
           ctx.fillStyle = rgba(v > 0.93 ? "#facc15" : l.color, 0.3 + v * 0.6);
           ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 2); ctx.fill();
         }
-        hits.push({ id: l.id, poly: panel.map((p) => [p[0], p[1]]) });
+        hits.push({ type: "layer", id: l.id, poly: panel.map((p) => [p[0], p[1]]) });
       }
+      ctx.globalAlpha = 1;
     }
 
     for (const l of layers) {
+      if (!shown(l.id)) continue;
       const b = box3d.get(l.id), p = proj(b.x, -18 - 22 * (b.lane || 0), b.z);
+      dim(!rel || rel.keys.has("L:" + l.id));
       tag(l.label + (l.repeat > 1 ? ` ×${l.repeat}` : ""), p[0], p[1], l.id === selected ? css("--accent") : css("--text"), size3d());
     }
+    // group labels last, so they stay clickable: ▾ collapses, ▸ expands
+    folds.forEach(({ g, x, y, alpha }) => {
+      ctx.globalAlpha = alpha;
+      const poly = tag(`${folded.has(g.id) ? "▸" : "▾"} ${g.label}${g.repeat > 1 ? ` ×${g.repeat}` : ""}`, x, y, g.color, size3d());
+      hits.push({ type: "fold", id: g.id, poly });
+    });
+    ctx.globalAlpha = 1;
   }
 
   function render() {
@@ -456,7 +570,10 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = css("--bg"); ctx.fillRect(0, 0, W, H);
     hits = [];
+    rel = related();
     if (view.mode === "2d") draw2d(); else draw3d();
+    ctx.globalAlpha = 1;
+    if (ix) ix.showZoom(view.zoom);
   }
 
   // ---- UI -----------------------------------------------------------------
@@ -472,6 +589,36 @@
     nav.append(b); buttons.set(l.id, b);
   });
 
+  // The Kinds legend: one toggle per layer kind (bound to the helper below).
+  const kinds = [];
+  layers.forEach((l) => { if (!kinds.some((k) => k.key === l.kind)) kinds.push({ key: l.kind, label: l.kind, color: l.color }); });
+  const chips = kinds.map((k) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    const dot = document.createElement("span");
+    dot.className = "dot"; dot.style.background = k.color;
+    b.append(dot, document.createTextNode(k.label));
+    $("kinds").append(b);
+    return [b, k.key];
+  });
+
+  // Canvas items are not DOM, so hidden markers tell the helper what can be hidden or
+  // collapsed (its Show menu lists them); onChange hands the state back to the drawing.
+  const marks = document.createElement("div");
+  marks.id = "ix-items"; marks.hidden = true;
+  spec.groups.forEach((g) => {
+    const el = document.createElement("i");
+    el.dataset.ixGroup = g.id; el.dataset.ixLabel = g.label + (g.repeat > 1 ? ` ×${g.repeat}` : "");
+    marks.append(el);
+  });
+  layers.forEach((l) => {
+    const el = document.createElement("i");
+    el.dataset.ixNode = l.id; el.dataset.ixCat = l.kind; el.dataset.ixLabel = l.label;
+    if (l.group) el.dataset.ixIn = l.group;
+    marks.append(el);
+  });
+  canvas.parentNode.append(marks);
+
   function select(id) {
     selected = id;
     const l = id && byId.get(id);
@@ -485,11 +632,15 @@
     render();
   }
 
-  function setMode(mode) {
+  function showMode(mode) {
     view.mode = mode;
     $("mode-2d").setAttribute("aria-pressed", String(mode === "2d"));
     $("mode-3d").setAttribute("aria-pressed", String(mode === "3d"));
     $("hint").textContent = mode === "3d" ? "Drag to orbit · Shift+drag to pan · wheel to zoom" : "Drag to pan · wheel to zoom";
+  }
+  function setMode(mode) {
+    showMode(mode);
+    setHover(null);
     reset(); render();
   }
 
@@ -497,57 +648,238 @@
     const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height));
     canvas.width = W * dpr; canvas.height = H * dpr;
-    reset(); render();
+    if (fitted) fitView();
+    render();
   }
 
-  let drag = null;
+  // ---- hover: hit-test the canvas, light up connections, show a tooltip -------------
+  const tip = document.createElement("div");
+  tip.className = "ix-tip ix-ui"; tip.id = "llm-tip"; tip.hidden = true;
+  tip.setAttribute("role", "tooltip");
+  document.body.append(tip);
+  const names = (ids) => ids.map((id) => byId.get(id).label).join(", ");
+  function describe(h) {
+    if (h.type === "layer") {
+      const l = byId.get(h.id), g = l.group && groupById.get(l.group);
+      const ins = spec.connections.filter((c) => c.to === l.id).map((c) => c.from);
+      const outs = spec.connections.filter((c) => c.from === l.id).map((c) => c.to);
+      return [l.label, [
+        l.kind + (g ? ` · in ${g.label}` : ""),
+        l.shape.length ? `shape ${shapeText(l)}` : "shape not set",
+        l.repeat > 1 ? `repeated ×${l.repeat}` : "",
+        l.note,
+        ins.length ? `from ${names(ins)}` : "",
+        outs.length ? `to ${names(outs)}` : "",
+      ]];
+    }
+    const g = groupById.get(h.id), ids = layers.filter((l) => l.group === g.id).map((l) => l.id), shut = folded.has(g.id);
+    const title = g.label + (g.repeat > 1 ? ` ×${g.repeat}` : "");
+    if (h.type === "fold") return [(shut ? "Expand " : "Collapse ") + title, [`${ids.length} layers`]];
+    return [title, [`${ids.length} layers${shut ? " (collapsed)" : ""}`, names(ids)]];
+  }
+  function hitAt(x, y) {
+    for (let i = hits.length - 1; i >= 0; i--) if (inPoly([x, y], hits[i].poly)) return hits[i];
+    return null;
+  }
+  function setHover(h, e) {
+    const key = h ? (h.type === "layer" ? "L:" : "G:") + h.id : null;
+    if (key !== (hover && hover.key) || (h && hover && h.type !== hover.hit)) {
+      // a group's ± button lights up the group like the group itself
+      hover = h ? { type: h.type === "layer" ? "layer" : "group", hit: h.type, id: h.id, key } : null;
+      canvas.classList.toggle("hovering", !!h);
+      if (h) {
+        const [title, lines] = describe(h);
+        tip.textContent = "";
+        const b = document.createElement("b");
+        b.textContent = title;
+        tip.append(b);
+        lines.filter(Boolean).slice(0, 7).forEach((line) => {
+          const d = document.createElement("div");
+          d.className = "ix-sub"; d.textContent = line;
+          tip.append(d);
+        });
+      }
+      render();
+    }
+    tip.hidden = !h;
+    if (!h || !e) return;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = e.clientX + 14, top = e.clientY + 14;
+    if (left + tw > window.innerWidth - 4) left = Math.max(4, e.clientX - tw - 14);
+    if (top + th > window.innerHeight - 4) top = Math.max(4, e.clientY - th - 14);
+    tip.style.left = left + "px"; tip.style.top = top + "px";
+  }
+
+  // ---- pointer: drag pans (2D) or orbits (3D), two fingers pinch-zoom ----------------
+  const touches = new Map();
+  let drag = null, pinch = null;
+  const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const spread = () => {
+    const [p, q] = [...touches.values()];
+    return { d: Math.hypot(p[0] - q[0], p[1] - q[1]), mx: (p[0] + q[0]) / 2, my: (p[1] + q[1]) / 2 };
+  };
   canvas.addEventListener("pointerdown", (e) => {
-    canvas.setPointerCapture(e.pointerId); canvas.classList.add("dragging");
+    touches.set(e.pointerId, [e.clientX, e.clientY]);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* pointer already gone */ }
+    setHover(null);
+    if (touches.size >= 2) { pinch = spread(); drag = null; canvas.classList.remove("dragging"); return; }
+    canvas.classList.add("dragging");
     drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.shiftKey || view.mode === "2d" };
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (!drag) return;
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch && touches.size >= 2) {
+      const now = spread(), r = canvas.getBoundingClientRect();
+      view.panX += now.mx - pinch.mx; view.panY += now.my - pinch.my;
+      if (pinch.d > 0) zoomAt(now.d / pinch.d, now.mx - r.left, now.my - r.top); else render();
+      pinch = now;
+      return;
+    }
+    if (!drag) {
+      if (e.pointerType !== "touch") { const [x, y] = local(e); setHover(hitAt(x, y), e); }
+      return;
+    }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY;
     if (drag.pan) { view.panX += dx; view.panY += dy; }
     else { view.yaw += dx * 0.01; view.pitch = Math.max(-1.4, Math.min(1.4, view.pitch + dy * 0.01)); }
+    if (dx || dy) fitted = false;
     render();
   });
-  canvas.addEventListener("pointerup", (e) => {
+  const release = (e) => {
+    touches.delete(e.pointerId);
+    if (touches.size < 2) pinch = null;
     canvas.classList.remove("dragging");
+  };
+  canvas.addEventListener("pointerup", (e) => {
+    release(e);
     if (drag && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) {
-      const r = canvas.getBoundingClientRect(), p = [e.clientX - r.left, e.clientY - r.top];
-      let hit = null;
-      for (let i = hits.length - 1; i >= 0 && !hit; i--) if (inPoly(p, hits[i].poly)) hit = hits[i].id;
-      select(hit);
+      const [x, y] = local(e), hit = hitAt(x, y);
+      if (hit && hit.type === "fold" && ix) ix.toggleGroup(hit.id);
+      else select(hit && hit.type === "layer" ? hit.id : null);
     }
     drag = null;
   });
-  canvas.addEventListener("pointercancel", () => { drag = null; canvas.classList.remove("dragging"); });
+  canvas.addEventListener("pointercancel", (e) => { release(e); drag = null; });
+  canvas.addEventListener("pointerleave", (e) => { if (!drag && e.pointerType !== "touch") setHover(null); });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
-    view.zoom = Math.max(0.15, Math.min(6, view.zoom * Math.exp(-e.deltaY * 0.0015)));
-    render();
+    const [x, y] = local(e);
+    zoomAt(Math.exp(-(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY) * 0.0015), x, y);
   }, { passive: false });
+  // + - 0 and Esc come from the helper; the arrows orbit (3D) or pan.
   canvas.addEventListener("keydown", (e) => {
     const keys = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    if (keys[e.key]) {
-      const [kx, ky] = keys[e.key];
-      if (view.mode === "3d" && !e.shiftKey) { view.yaw += kx * 0.08; view.pitch = Math.max(-1.4, Math.min(1.4, view.pitch + ky * 0.08)); }
-      else { view.panX -= kx * 24; view.panY -= ky * 24; }
-    } else if (e.key === "+" || e.key === "=") view.zoom = Math.min(6, view.zoom * 1.15);
-    else if (e.key === "-") view.zoom = Math.max(0.15, view.zoom / 1.15);
-    else if (e.key === "0") reset();
-    else return;
+    if (!keys[e.key]) return;
+    const [kx, ky] = keys[e.key];
+    if (view.mode === "3d" && !e.shiftKey) { view.yaw += kx * 0.08; view.pitch = Math.max(-1.4, Math.min(1.4, view.pitch + ky * 0.08)); }
+    else { view.panX -= kx * 24; view.panY -= ky * 24; }
+    fitted = false;
     e.preventDefault(); render();
   });
   $("mode-2d").addEventListener("click", () => setMode("2d"));
   $("mode-3d").addEventListener("click", () => setMode("3d"));
-  $("reset").addEventListener("click", () => { reset(); render(); });
   $("theme").addEventListener("click", () => { root.classList.toggle("light"); root.classList.toggle("dark"); render(); });
 
+  // ---- exports: the static SVG of the current view, without hidden layers -----------
+  function exportSvg() {
+    let text = spec.svg[view.mode];
+    const theme = root.classList.contains("light") ? "light" : "dark";
+    if (theme !== spec.svgTheme) {
+      const from = spec.palettes[spec.svgTheme], to = spec.palettes[theme], swap = new Map();
+      Object.keys(from).forEach((k) => swap.set(from[k], to[k]));
+      text = text.replace(new RegExp([...swap.keys()].join("|"), "g"), (m) => swap.get(m));
+    }
+    // The page's CSP blocks styles even in a parsed copy: the <style> block skips the
+    // parse (a comment holds its place) and style="" becomes presentation attributes.
+    const sheet = (text.match(/<style>[\s\S]*?<\/style>/) || [""])[0];
+    if (sheet) text = text.replace(sheet, "<!--ix-style-->");
+    text = text.replace(/ style="([^"]*)"/g, (m, css) => css.split(";").filter(Boolean)
+      .map((d) => { const [k, v] = d.split(":"); return ` ${k.trim()}="${(v || "").trim()}"`; }).join(""));
+    const svg = new DOMParser().parseFromString(text, "image/svg+xml").documentElement;
+    svg.querySelectorAll("[data-ix-node]").forEach((el) => { if (!shown(el.getAttribute("data-ix-node"))) el.remove(); });
+    // the static drawing cannot reroute an edge onto a collapsed group, so it drops it
+    svg.querySelectorAll("[data-ix-from]").forEach((el) => {
+      if (!shown(el.getAttribute("data-ix-from")) || !shown(el.getAttribute("data-ix-to"))) el.remove();
+    });
+    svg.querySelectorAll("[data-ix-group]").forEach((el) => {
+      const id = el.getAttribute("data-ix-group");
+      if (!folded.has(id) && !layers.some((l) => l.group === id && shown(l.id))) { el.remove(); return; }
+      if (!folded.has(id)) return;
+      // a collapsed group keeps its box, with the count of layers it holds
+      const shape = el.querySelector("rect,polygon"), nums = [];
+      if (shape.tagName === "rect") ["x", "y", "width", "height"].forEach((a) => nums.push(+shape.getAttribute(a)));
+      const pts = shape.tagName === "rect" ? [[nums[0], nums[1]], [nums[0] + nums[2], nums[1] + nums[3]]]
+        : shape.getAttribute("points").trim().split(/\s+/).map((p) => p.split(",").map(Number));
+      const t = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "text");
+      t.setAttribute("class", "label"); t.setAttribute("text-anchor", "middle");
+      t.setAttribute("x", (pts.reduce((a, p) => a + p[0], 0) / pts.length).toFixed(1));
+      t.setAttribute("y", (pts.reduce((a, p) => a + p[1], 0) / pts.length + 5).toFixed(1));
+      t.textContent = `${layers.filter((l) => l.group === id).length} layers collapsed`;
+      el.append(t);
+    });
+    svg.querySelectorAll("*").forEach((el) => {
+      [...el.attributes].forEach((a) => { if (a.name.startsWith("data-ix-")) el.removeAttribute(a.name); });
+    });
+    return new XMLSerializer().serializeToString(svg).replace("<!--ix-style-->", () => sheet);
+  }
+
+  // ---- the shared controls: zoom, Fit, Reset, Show, Screenshot, Export, bridge -------
   window.addEventListener("resize", resize);
-  setMode(view.mode);
+  showMode(view.mode);
+  reset();
   resize();
-  window.__llmViewer = { view, select, setMode, layerCount: layers.length };
+  ix = UmlInteract.create({
+    main: canvas.parentNode,
+    toolbar: document.querySelector(".toolbar"),
+    name: spec.title,
+    cats: kinds,
+    catsTitle: "Kinds",
+    groupsTitle: "Blocks",
+    hover: false,
+    engine: {
+      zoomBy: (f, px, py) => zoomAt(f, px, py),
+      fit: () => { fitView(); render(); },
+      reset: () => { reset(); render(); },
+      scale: () => view.zoom,
+      saveView: () => ({ mode: view.mode, yaw: view.yaw, pitch: view.pitch, zoom: view.zoom, panX: view.panX, panY: view.panY, fitted }),
+      loadView: (v) => {
+        if (!v) return;
+        showMode(v.mode === "2d" ? "2d" : "3d");
+        view.yaw = +v.yaw || 0; view.pitch = +v.pitch || 0;
+        if (v.fitted) fitView();
+        else { view.zoom = +v.zoom || 1; view.panX = +v.panX || 0; view.panY = +v.panY || 0; fitted = false; }
+        render();
+      },
+    },
+    onChange: (st) => {
+      const off = new Set(st.hidden), gone = new Set(st.off);
+      hidden.clear();
+      layers.forEach((l) => { if (off.has(l.kind) || gone.has(l.id)) hidden.add(l.id); });
+      folded = new Set(st.collapsed);
+      buttons.forEach((b, id) => b.classList.toggle("off", !shown(id)));
+      hover = null; tip.hidden = true;
+      if (selected && !shown(selected)) select(null); else render();
+    },
+    onEscape: () => setHover(null),
+    beforeExport: () => setHover(null),
+    screenshot: (done) => { render(); canvas.toBlob(done, "image/png"); },
+    svgText: exportSvg,
+    save: () => ({ theme: root.className, selected }),
+    restore: (x) => {
+      if (!x) return;
+      if (typeof x.theme === "string") root.className = x.theme;
+      if (x.selected && byId.has(x.selected)) select(x.selected); else render();
+    },
+  });
+  chips.forEach(([b, key]) => ix.bindLegend(b, key));
+  render();
+  window.__llmViewer = { view, select, setMode, layerCount: layers.length, hidden, get folded() { return folded; },
+    // centre of a layer (or group) on the canvas, for tests and tools
+    locate: (id, type = "layer") => {
+      const h = [...hits].reverse().find((x) => x.id === id && x.type === type);
+      if (!h) return null;
+      const xs = h.poly.map((p) => p[0]), ys = h.poly.map((p) => p[1]);
+      return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+    } };
 })();
