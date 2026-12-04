@@ -303,3 +303,33 @@ def test_page_inside_a_frame_hands_exports_to_the_host():
         assert frame.locator("html").get_attribute("data-embedded") == "1"
         assert not errors, errors
         browser.close()
+
+
+def test_hiding_a_group_category_hides_nested_groups_and_members():
+    drawing = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">'
+        f'<g{ix_attrs(group="outer", cat="zone", label="Outer")}><rect x="0" y="0" width="400" height="200"/></g>'
+        f'<g{ix_attrs(group="inner", in_="outer", label="Inner")}><rect x="20" y="20" width="200" height="120"/></g>'
+        f'<g{ix_attrs(node="a", in_="inner", label="A")}><rect x="40" y="40" width="40" height="30"/></g>'
+        f'<g{ix_attrs(node="b", label="B")}><rect x="300" y="40" width="40" height="30"/></g>'
+        f'<g{ix_attrs(from_="a", to="b")}><path d="M80 55 L300 55" stroke="#000"/></g></svg>'
+    )
+    html = (
+        f"<!doctype html><html><head><style>main{{position:relative;height:400px}}#stage{{position:absolute}}{INTERACT_CSS}</style>"
+        f"</head><body><main><div id='stage'>{drawing}</div></main><script>"
+        + with_interact(
+            "window.ix = UmlInteract.create({stage: document.getElementById('stage')});"
+        )
+        + "</script></body></html>"
+    )
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, html)
+        page.evaluate("ix.toggleCat('zone')")
+        assert _hidden(page, '[data-ix-group="outer"]')
+        assert _hidden(page, '[data-ix-group="inner"]')
+        assert _hidden(page, '[data-ix-node="a"]') and _hidden(
+            page, '[data-ix-from="a"]'
+        )
+        assert not _hidden(page, '[data-ix-node="b"]')
+        assert not errors, errors
+        browser.close()

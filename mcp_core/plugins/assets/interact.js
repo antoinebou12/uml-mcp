@@ -355,10 +355,14 @@ var UmlInteract = (function () {
     }
     function apply() {
       var hiddenNodes = new Set(), hiddenGroups = new Set();
+      // a group hidden by its category takes its nested groups with it
+      var catHidden = new Set();
       groups.forEach(function (els, gid) {
-        var up = ancestors(gid), hide = false;
-        up.forEach(function (g) { if (collapsed.has(g)) hide = true; });
-        els.forEach(function (el) { if (hiddenCats.has(el.getAttribute('data-ix-cat'))) hide = true; });
+        els.forEach(function (el) { if (hiddenCats.has(el.getAttribute('data-ix-cat'))) catHidden.add(gid); });
+      });
+      groups.forEach(function (els, gid) {
+        var hide = catHidden.has(gid);
+        ancestors(gid).forEach(function (g) { if (collapsed.has(g) || catHidden.has(g)) hide = true; });
         if (hide) hiddenGroups.add(gid);
         els.forEach(function (el) {
           el.classList.toggle('ix-hidden', hide);
