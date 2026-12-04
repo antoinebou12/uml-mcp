@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from html import escape
 
+from mcp_core.plugins.interact import ix_attrs
+
 from .layout import LABEL_H, MARGIN, Box, Layout, text_width
-from .model import Machine
+from .model import Machine, State, Transition
 from .router import rounded_path
 
 PALETTES: dict[str, dict[str, str]] = {
@@ -103,17 +105,94 @@ def _label_text(label: str, x: float, y: float, anchor: str = "middle") -> str:
     return f'<text class="sc-ltext" x="{_n(x)}" y="{_n(y + 4)}" text-anchor="{anchor}">{parts}</text>'
 
 
-def _state(box: Box, machine: Machine) -> str:
+KIND_NAMES = {
+    "atomic": "State",
+    "compound": "Compound state",
+    "parallel": "Parallel state",
+    "region": "Region",
+    "final": "Final state",
+}
+#: legend categories of the leaf states (hidden from Show)
+STATE_CATS = {"atomic": "simple", "final": "final", "history": "history"}
+
+
+def _parent_group(st: State | None) -> str | None:
+    """The enclosing state that is drawn as a group (the machine itself is not)."""
+    return st.parent if st and st.parent else None
+
+
+def _state_ix(box: Box, machine: Machine) -> str:
+    """``data-ix-*`` markup: leaf states are nodes, containers are collapsible groups."""
     st = machine.states.get(box.id)
-    attrs = (
-        f'data-id="{escape(box.id)}" data-type="{escape(st.type if st else box.kind)}"'
+    if box.kind == "initial":
+        parent = machine.states.get(box.id.split("\0")[0])
+        target = parent.initial if parent else None
+        return ix_attrs(from_=target, to=target, label="Initial state")
+    kind = KIND_NAMES.get(box.kind, "State")
+    if box.kind == "history" and st:
+        kind = ("Deep" if st.history == "deep" else "Shallow") + " history"
+    info = [kind]
+    if st and st.parent:
+        info.append(" › ".join(_path(machine, st.id)))
+    if st:
+        info += [f"entry / {a}" for a in st.entry]
+        info += [f"exit / {a}" for a in st.exit]
+        info += [
+            f"internal: {t.label}"
+            for t in st.transitions
+            if t.kind != "done" and not t.targets
+        ]
+        if st.description:
+            info.append(st.description)
+    common = {"label": box.label, "info": "\n".join(info), "in_": _parent_group(st)}
+    if box.kind in ("compound", "parallel", "region"):
+        return ix_attrs(group=box.id, **common)
+    return ix_attrs(node=box.id, cat=STATE_CATS.get(box.kind), **common)
+
+
+def _path(machine: Machine, sid: str) -> list[str]:
+    names: list[str] = []
+    cur: str | None = sid
+    while cur:
+        names.insert(0, machine.states[cur].name)
+        cur = machine.states[cur].parent
+    return names
+
+
+def event_cat(tr: Transition) -> str:
+    """The legend category of a transition: its event (``onDone`` for done events)."""
+    return "ev:" + ("onDone" if tr.kind == "done" else tr.event)
+
+
+def _edge_ix(tr: Transition, source: str, target: str, interactive: bool) -> str:
+    if not interactive:
+        return ""
+    info = [f"guard: {tr.guard}"] if tr.guard else []
+    info += [f"action: {a}" for a in tr.actions]
+    if tr.kind in ("after", "always"):
+        info.append("fires by itself" if tr.kind == "always" else "delayed")
+    return ix_attrs(
+        from_=source,
+        to=target,
+        cat=event_cat(tr),
+        label=tr.label,
+        info="\n".join(info),
     )
+
+
+def _state(box: Box, machine: Machine, interactive: bool = False) -> str:
+    st = machine.states.get(box.id)
+    ix = _state_ix(box, machine) if interactive else ""
     x, y, w, h = box.x, box.y, box.w, box.h
     sx, sy, sw, sh = box.shape
     name = escape(box.label)
+    attrs = (
+        f'data-id="{escape(box.id)}" data-type="{escape(st.type if st else box.kind)}"'
+    )
     if box.kind == "initial":
         cx, cy = sx + sw / 2, sy + sh / 2
-        return f'<circle class="sc-dot" cx="{_n(cx)}" cy="{_n(cy)}" r="6"/>'
+        return f'<circle class="sc-dot"{ix} cx="{_n(cx)}" cy="{_n(cy)}" r="6"/>'
+    attrs += ix
     if box.kind == "final":
         cx, cy, r = sx + sw / 2, sy + sh / 2, sw / 2
         return (
@@ -175,8 +254,20 @@ def _state(box: Box, machine: Machine) -> str:
     return "".join(out)
 
 
-def drawing(machine: Machine, lay: Layout, *, theme: str, style: str = "") -> str:
-    """The ``<svg>`` element. ``style`` is embedded when given (the static file)."""
+def drawing(
+    machine: Machine,
+    lay: Layout,
+    *,
+    theme: str,
+    style: str = "",
+    interactive: bool = False,
+) -> str:
+    """The ``<svg>`` element. ``style`` is embedded when given (the static file).
+
+    ``interactive`` adds the ``data-ix-*`` markup the page's shared controls read
+    (hide, collapse, hover); the static image stays clean.
+    """
+    trs = {t.id: t for t in machine.transitions}
     vx, vy, vw, vh = lay.x, lay.y, lay.width, lay.height
     out = [
         (
@@ -212,8 +303,11 @@ def drawing(machine: Machine, lay: Layout, *, theme: str, style: str = "") -> st
         )
         for tid, text, x in lay.any_items:
             w = text_width(text, 11.5) + 14
+            tr = trs[tid]
+            to = tr.targets[0] if tr.targets else ""
+            ix = _edge_ix(tr, to, to, interactive and bool(to))
             out.append(
-                f'<g class="sc-label sc-any" data-tid="{tid}">'
+                f'<g class="sc-label sc-any" data-tid="{tid}"{ix}>'
                 f'<rect class="sc-lbg" x="{_n(x - 7)}" y="{_n(y - LABEL_H / 2)}" width="{_n(w)}" height="{LABEL_H}" rx="9"/>'
                 + _label_text(text, x, y, "start")
                 + "</g>"
@@ -221,7 +315,7 @@ def drawing(machine: Machine, lay: Layout, *, theme: str, style: str = "") -> st
     containers = [b for b in lay.boxes if b.kind in ("compound", "parallel", "region")]
     containers.sort(key=lambda b: b.depth)
     for box in containers:
-        out.append(_state(box, machine))
+        out.append(_state(box, machine, interactive))
     for x1, y1, x2, y2 in lay.seps:
         out.append(
             f'<line class="sc-sep" x1="{_n(x1)}" y1="{_n(y1)}" x2="{_n(x2)}" y2="{_n(y2)}"/>'
@@ -230,26 +324,33 @@ def drawing(machine: Machine, lay: Layout, *, theme: str, style: str = "") -> st
     for e in lay.edges:
         d = rounded_path(e.points, 6)
         if e.tid is None:
+            ix = (
+                ix_attrs(from_=e.target, to=e.target, label="Initial state")
+                if interactive
+                else ""
+            )
             out.append(
-                f'<g class="sc-init"><path class="sc-line" d="{d}" marker-end="url(#sc-arrow)"/></g>'
+                f'<g class="sc-init"{ix}><path class="sc-line" d="{d}" marker-end="url(#sc-arrow)"/></g>'
             )
             continue
-        tr = next(t for t in machine.transitions if t.id == e.tid)
+        tr = trs[e.tid]
         out.append(
             f'<g class="sc-tr" data-tid="{e.tid}" data-from="{escape(e.source)}" '
-            f'data-to="{escape(e.target)}" data-event="{escape(tr.event)}">'
+            f'data-to="{escape(e.target)}" data-event="{escape(tr.event)}"'
+            f"{_edge_ix(tr, e.source, e.target, interactive)}>"
             f'<path class="sc-line" d="{d}" marker-end="url(#sc-arrow)"/></g>'
         )
     out.append("</g>")
     for box in lay.boxes:
         if box.kind in ("atomic", "final", "history", "initial"):
-            out.append(_state(box, machine))
+            out.append(_state(box, machine, interactive))
     out.append('<g class="sc-labels">')
     for e in lay.edges:
         if not e.label:
             continue
+        ix = _edge_ix(trs[e.tid], e.source, e.target, interactive) if e.tid else ""
         out.append(
-            f'<g class="sc-label" data-tid="{e.tid}">'
+            f'<g class="sc-label" data-tid="{e.tid}"{ix}>'
             f'<rect class="sc-lbg" x="{_n(e.lx - e.lw / 2)}" y="{_n(e.ly - LABEL_H / 2)}" '
             f'width="{_n(e.lw)}" height="{LABEL_H}" rx="9"/>'
             + _label_text(e.label, e.lx, e.ly)

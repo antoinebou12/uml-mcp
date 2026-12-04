@@ -100,9 +100,8 @@ a loop on the corner.
 | --- | --- |
 | An event button, or a green transition label on the drawing | Fires it: the arrow animates and the highlight moves. An event with several guarded alternatives gets one button per guard, so you choose the outcome |
 | Click a state | The detail card: kind, path, active or not, description, entry and exit actions, and its events (an enabled one fires, another shows its target) |
-| **Undo** (Ctrl+Z), **Reset** | Step back one transition, or start over |
-| Drag, wheel, **Fit**, **+**/**−** | Pan and zoom; the page fits the drawing on load and on resize |
-| **Theme**, **Export** | Light or dark; save the drawing as SVG or PNG (with the current highlight), or the page as HTML |
+| **Undo** (Ctrl+Z), **Restart** | Step back one transition, or run the machine again from its initial state |
+| **Theme** | Light or dark |
 
 Firing follows statechart rules: for each active atomic state the nearest state that handles
 the event wins; the transition exits the states under its domain, runs its actions, and enters
@@ -111,3 +110,20 @@ what a history state remembers). When a compound reaches a final child, or every
 parallel state does, its `onDone` fires by itself. The step log lists each event, the states it
 reached and the actions it ran; the active states are listed above the drawing. In the chat's
 MCP App viewer the page drops its own title and folds the log away in a narrow frame.
+
+## Interactions
+
+The page has the shared [interactive controls](interactivity.md) next to the simulator's own:
+
+| Control | What it does |
+| --- | --- |
+| Drag, wheel, pinch, **−** / **+**, `+` `-` keys | Pan and zoom; the zoom level shows between the buttons |
+| **Fit**, `0` | Fit the whole drawing (beside the detail card when it is open) |
+| **Reset** | Show everything again and refit; the simulation keeps its step (that is **Restart**) |
+| **Show ▾** | Hide simple, final or history states, or every transition of one event (arrows into hidden states hide with them); fold or unfold compound and parallel states; **Show all** |
+| **−** / **+N** on a compound state | Collapse it: its substates and the transitions into them hide, the box stays. Regions fold from the button after their name |
+| Hover a state | Its incoming and outgoing transitions light up; the tooltip lists its kind, path, whether it is active, entry and exit actions and internal transitions |
+| Hover a transition label | `EVENT [guard] / action`, its source and target, and whether it can fire now |
+| **Screenshot** | PNG of the current view, as zoomed, with hidden states left out |
+| **Export ▾** | SVG or PNG of the whole drawing (concrete colours, active states highlighted), or the page as interactive HTML that reopens offline on the same step, with the same folds, zoom and theme |
+| Esc | Close menus, the tooltip and the detail card |
