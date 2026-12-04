@@ -1,4 +1,5 @@
-"""Standalone, CSP-locked HTML page: pan, zoom, fit, themes, presets, focus and path tracing."""
+"""Standalone, CSP-locked HTML page: shared pan/zoom/hide/export controls, themes, presets,
+focus and path tracing."""
 
 from __future__ import annotations
 
@@ -8,8 +9,18 @@ import json
 from html import escape
 from typing import Any
 
+from mcp_core.plugins.interact import INTERACT_CSS, with_interact
+
 from .layout import Layout
-from .render import Skin, resolve_theme, svg_parts, vars_css
+from .render import (
+    Skin,
+    group_trail,
+    legend_counts,
+    resolve_theme,
+    style_name,
+    svg_parts,
+    vars_css,
+)
 from .spec import Spec
 
 _PAGE_CSS = (
@@ -21,24 +32,26 @@ _PAGE_CSS = (
     "h1{margin:0;font-size:16px}.meta{color:var(--muted);font-size:12px}"
     ".toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}"
     "button,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--edge);"
-    "border-radius:8px;padding:5px 11px;cursor:pointer}"
+    "border-radius:8px;padding:4px 9px;font-size:13px;cursor:pointer}"
     "button:hover,select:hover{border-color:var(--accent)}"
     "button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
-    "button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}"
-    ".zoom{min-width:46px;text-align:center;color:var(--muted);font-size:12px}"
-    "main{flex:1;min-height:0;position:relative;overflow:hidden;cursor:grab;touch-action:none}"
-    "main.drag{cursor:grabbing}"
+    ".toolbar>button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}"
+    "main{flex:1;min-height:0;position:relative;overflow:hidden}"
     # clicking or dragging nodes must not select their text; the detail panel stays selectable
     "#stage{user-select:none;-webkit-user-select:none}"
     "#stage{position:absolute;left:0;top:0;transform-origin:0 0}#stage svg{display:block}"
     ".node,.gwrap{transition:opacity .15s}.edge{transition:opacity .15s}.node{cursor:pointer}"
+    # a wide invisible line under each edge, so hovering an edge is easy
+    ".hit{fill:none;stroke:transparent;stroke-width:12}"
+    ".ix-collapsed .box,.ix-collapsed .gbox{stroke-dasharray:5 4}"
+    ".legend-entry{cursor:pointer}"
     ".node.sel .card,.node.sel .tile{stroke-width:2.6}"
     ".node.sel{filter:drop-shadow(0 0 7px var(--accent))}"
     # a traced path: its nodes and edges take the accent colour, everything else dims
     ".node.on .card,.node.on .tile{stroke:var(--accent);stroke-width:2.4}"
     ".edge.on .line{stroke:var(--accent);stroke-width:2.8}"
     # the panel docks on the right; the diagram re-fits into the space left of it
-    "#passport{position:absolute;right:14px;top:14px;width:272px;max-height:calc(100% - 28px);overflow:auto;"
+    "#passport{position:absolute;right:14px;top:14px;z-index:45;width:272px;max-height:calc(100% - 28px);overflow:auto;"
     "padding:14px;border:1px solid var(--edge);border-radius:12px;background:var(--panel);"
     "box-shadow:0 10px 30px rgba(0,0,0,.25);cursor:default}"
     "#passport[hidden]{display:none}"
@@ -72,29 +85,20 @@ _PAGE_CSS = (
     ':root[data-embedded="1"] button,:root[data-embedded="1"] select{padding:3px 9px;font-size:13px}'
 )
 
+# The page's own behaviour. Pan, zoom, fit, hide/collapse, hover, screenshot and exports come
+# from the shared helper (``UmlInteract``), which ``with_interact`` puts in front of this.
 _SCRIPT = """(() => {
   "use strict";
   const main = document.querySelector("main"), stage = document.getElementById("stage");
   const svg = stage.querySelector("svg"), root = document.documentElement;
   const graph = JSON.parse(document.getElementById("graph").textContent);
-  const W = svg.viewBox.baseVal.width, H = svg.viewBox.baseVal.height;
-  let k = 1, x = 0, y = 0, drag = null, moved = 0, fitted = true;
   if (window.self !== window.top) root.dataset.embedded = "1";
-  const readout = document.getElementById("zoomval");
-  const apply = () => { stage.style.transform = `translate(${x}px,${y}px) scale(${k})`; readout.textContent = Math.round(k * 100) + "%"; };
+  if (root.dataset.auto === "1" && window.matchMedia("(prefers-color-scheme: light)").matches) root.dataset.theme = "light";
+  const passport = document.getElementById("passport");
   const PANEL = 300;  // room kept for the detail panel on the right while it is open
-  const fit = (inset = 0) => {
-    const r = main.getBoundingClientRect(), w = Math.max(160, r.width - inset);
-    k = Math.min(w / W, r.height / H, 1.6) * 0.96;
-    x = (w - W * k) / 2; y = (r.height - H * k) / 2; fitted = true; apply();
-  };
+  let ix = null;
   // Re-fit around the panel, unless the reader has zoomed or panned on purpose.
-  const refit = () => { if (fitted) fit(passport.hidden || main.clientWidth < 640 ? 0 : PANEL); };
-  const zoom = (f, px, py) => {
-    const r = main.getBoundingClientRect(), cx = px ?? r.width / 2, cy = py ?? r.height / 2;
-    const nk = Math.max(0.1, Math.min(6, k * f));
-    x = cx - ((cx - x) / k) * nk; y = cy - ((cy - y) / k) * nk; k = nk; fitted = false; apply();
-  };
+  const refit = () => { if (ix && ix.fitted) ix.fit(); };
 
   // ---- graph: reach, focus and shortest path -----------------------------------------
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
@@ -126,7 +130,6 @@ _SCRIPT = """(() => {
     return route;
   };
   let selected = null;
-  const passport = document.getElementById("passport");
   const show = (keepNodes, keepEdge, onNodes = new Set(), onEdge = () => false) => {
     nodeEls.forEach((el, id) => {
       el.classList.toggle("dim", !keepNodes.has(id));
@@ -203,37 +206,56 @@ _SCRIPT = """(() => {
     refit();
   }
 
-  // ---- pointer: pan, zoom, click ----------------------------------------------------
-  main.addEventListener("pointerdown", (e) => { if (passport.contains(e.target)) return; main.setPointerCapture(e.pointerId); main.classList.add("drag"); drag = [e.clientX, e.clientY]; moved = 0; });
-  main.addEventListener("pointermove", (e) => { if (!drag) return; const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; moved += Math.abs(dx) + Math.abs(dy); if (moved > 5) fitted = false; x += dx; y += dy; drag = [e.clientX, e.clientY]; apply(); });
-  main.addEventListener("pointerup", (e) => {
-    const was = drag; drag = null; main.classList.remove("drag");
-    if (!was || moved > 5) return;
-    const hit = document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.closest && n.closest(".node"));
-    const id = hit && hit.closest(".node").dataset.id;
+  // ---- click: focus a node, shift+click a second for the path (a drag never clicks) ----
+  main.addEventListener("click", (e) => {
+    const t = e.target;
+    if (!t.closest || passport.contains(t) || t.closest(".ix-ui,.legend-entry")) return;
+    const hit = t.closest(".node");
+    const id = hit && hit.dataset.id;
     if (!id) { clear(); return; }
     if (e.shiftKey && selected && selected !== id) trace(selected, id); else focus(id);
   });
-  main.addEventListener("pointercancel", () => { drag = null; main.classList.remove("drag"); });
-  main.addEventListener("wheel", (e) => { e.preventDefault(); const r = main.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-  window.addEventListener("keydown", (e) => { if (e.key === "Escape") clear(); });
 
-  // ---- toolbar -----------------------------------------------------------------------
-  document.getElementById("fit").addEventListener("click", () => { fitted = true; refit(); });
-  document.getElementById("zin").addEventListener("click", () => zoom(1.2));
-  document.getElementById("zout").addEventListener("click", () => zoom(1 / 1.2));
+  // ---- page controls: theme, live edges, preset ----------------------------------------
   const theme = document.getElementById("theme");
   const label = () => { theme.textContent = root.dataset.theme === "dark" ? "Light" : "Dark"; };
   theme.addEventListener("click", () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; label(); });
   const live = document.getElementById("live");
-  live.addEventListener("click", () => { const on = stage.classList.toggle("live"); live.setAttribute("aria-pressed", String(on)); });
+  const setLive = (on) => { stage.classList.toggle("live", on); live.setAttribute("aria-pressed", String(on)); };
+  live.addEventListener("click", () => setLive(!stage.classList.contains("live")));
   const preset = document.getElementById("preset");
   if (preset) preset.addEventListener("change", () => { root.dataset.preset = preset.value; });
-  window.addEventListener("resize", refit);
-  if (root.dataset.auto === "1" && window.matchMedia("(prefers-color-scheme: light)").matches) root.dataset.theme = "light";
-  label(); fit();
+
+  // ---- shared controls: zoom, fit, hide/collapse, hover, screenshot, export -----------
+  // a group whose parent is hidden by its category goes too (the helper only follows collapse)
+  const wraps = [...svg.querySelectorAll("[data-ix-group]")];
+  const byId = new Map(wraps.map((g) => [g.dataset.ixGroup, g]));
+  ix = UmlInteract.create({
+    main, stage, toolbar: document.querySelector(".toolbar"), name: document.title,
+    inset: () => (passport.hidden || main.clientWidth < 640 ? 0 : PANEL),
+    noPan: "#passport", maxFit: 1.6,
+    cats: graph.cats || [], catsTitle: graph.catsTitle || "Categories",
+    onEscape: clear, onReset: clear,
+    onChange: () => wraps.forEach((g) => {
+      const up = byId.get(g.dataset.ixIn || "");
+      if (up && up.classList.contains("ix-hidden")) g.classList.add("ix-hidden");
+    }),
+    save: () => ({ preset: root.dataset.preset || "", live: stage.classList.contains("live") }),
+    restore: (x) => {
+      if (!x) return;
+      if (x.preset && preset) { root.dataset.preset = x.preset; preset.value = x.preset; }
+      setLive(!!x.live);
+    },
+  });
+  svg.querySelectorAll(".legend-entry").forEach((g) => ix.bindLegend(g, g.dataset.key));
+  label();
   window.__diagram = { focus, trace, clear, get selected() { return selected; } };
 })();"""
+
+#: the page's one script: the shared helper first, then the page's own code
+SCRIPT = with_interact(_SCRIPT)
+#: the page's stylesheet before the skin's palettes and diagram rules
+PAGE_CSS = _PAGE_CSS + INTERACT_CSS
 
 
 def _hash(text: str) -> str:
@@ -248,16 +270,8 @@ def json_for_script(data: Any) -> str:
 
 
 def graph_of(spec: Spec, skin: Skin) -> dict[str, Any]:
-    """The data the page needs for the detail panel, focus and path tracing."""
+    """The data the page needs for the detail panel, focus, path tracing and the legend."""
     groups = {g.id: g for g in spec.groups}
-
-    def trail(group_id: str | None) -> list[str]:
-        names: list[str] = []
-        cursor = groups.get(group_id) if group_id else None
-        while cursor is not None:
-            names.append(cursor.name)
-            cursor = groups.get(cursor.parent) if cursor.parent else None
-        return names[::-1]
 
     def descends(group_id: str | None, ancestor: str) -> bool:
         cursor = groups.get(group_id) if group_id else None
@@ -267,6 +281,10 @@ def graph_of(spec: Spec, skin: Skin) -> dict[str, Any]:
             cursor = groups.get(cursor.parent) if cursor.parent else None
         return False
 
+    # one legend category per group style in use, coloured like the skin draws it
+    tones = {style: tone for style, tone, _count in legend_counts(spec, skin)}
+    for g in spec.groups:
+        tones.setdefault(g.style, skin.group_tone(g) or "gray")
     return {
         "nodes": [
             {
@@ -274,7 +292,7 @@ def graph_of(spec: Spec, skin: Skin) -> dict[str, Any]:
                 "name": n.name,
                 "role": n.role,
                 "tag": n.tag,
-                "path": " › ".join(trail(n.group)),
+                "path": " › ".join(group_trail(spec, n.group)),
                 "kind": groups[n.group].style.title() if n.group else "Node",
             }
             for n in spec.nodes
@@ -287,6 +305,11 @@ def graph_of(spec: Spec, skin: Skin) -> dict[str, Any]:
             {"id": g.id, "nodes": [n.id for n in spec.nodes if descends(n.group, g.id)]}
             for g in spec.groups
         ],
+        "cats": [
+            {"key": style, "label": style_name(style), "color": f"var(--{tone})"}
+            for style, tone in tones.items()
+        ],
+        "catsTitle": "Group styles",
     }
 
 
@@ -304,10 +327,10 @@ def shell(
     meta: str,
 ) -> str:
     """The page around a diagram SVG. ``css`` is the diagram's own stylesheet."""
-    style = _PAGE_CSS + vars_css(skin) + css
+    style = PAGE_CSS + vars_css(skin) + css
     csp = (
         "default-src 'none'; "
-        f"script-src 'sha256-{_hash(_SCRIPT)}'; "
+        f"script-src 'sha256-{_hash(SCRIPT)}'; "
         f"style-src 'sha256-{_hash(style)}'; "
         "img-src data: blob:; base-uri 'none'; form-action 'none'"
     )
@@ -331,16 +354,13 @@ def shell(
         f'<header><div class="ident"><h1>{escape(title)}</h1><span class="meta">{escape(subtitle or meta)}</span></div>'
         '<div class="toolbar" role="toolbar" aria-label="Viewer controls">'
         f'{picker}<button id="live" type="button" aria-pressed="false">Live</button>'
-        '<button id="zout" type="button" aria-label="Zoom out">−</button>'
-        '<span id="zoomval" class="zoom">100%</span>'
-        '<button id="zin" type="button" aria-label="Zoom in">+</button>'
-        '<button id="fit" type="button">Fit</button>'
         '<button id="theme" type="button">Theme</button></div></header>'
         f'<main><div id="stage">{svg}</div>'
         '<aside id="passport" hidden aria-live="polite"></aside>'
         '<div class="hint">Click a node to focus · Shift+click another for the shortest path · Esc clears</div></main>'
         f'<script type="application/json" id="graph">{json_for_script(graph)}</script>'
-        f"<script>{_SCRIPT}</script></body></html>\n"
+        # the one script stays last in <body>: the HTML export is the page as served
+        f"<script>{SCRIPT}</script></body></html>\n"
     )
 
 

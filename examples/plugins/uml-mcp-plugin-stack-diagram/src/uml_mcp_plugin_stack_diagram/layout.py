@@ -381,10 +381,9 @@ def layout(spec: Spec, metrics: Metrics) -> Layout:
             lane(side)
             points = options[side]
         final = [to_point(m, c) for m, c in points]
-        result.routes.append(
-            Route(edge, final, _label_spot(final) if edge.label else None)
-        )
+        result.routes.append(Route(edge, final))
 
+    _place_labels(result, metrics.head)
     _normalise(result, metrics.margin)
     return result
 
@@ -397,14 +396,109 @@ def _walk(units: list[_Unit]) -> list[_Unit]:
     return out
 
 
-def _label_spot(points: list[Point]) -> tuple[float, float, str]:
-    a, b = max(
-        pairwise(points),
-        key=lambda seg: abs(seg[0][0] - seg[1][0]) + abs(seg[0][1] - seg[1][1]),
+#: estimated size of an edge label: 11px text, plus the paint-order halo around it
+LABEL_CHAR = 6.8
+LABEL_PAD = 6.0
+LABEL_ASCENT = 11.0
+LABEL_DESCENT = 4.0
+#: a numbered step badge is a circle of this radius on the first segment
+BADGE_R = 9.0
+
+
+def label_box(label: tuple[float, float, str], text: str) -> Rect:
+    """The box an edge label covers, from its anchor point, alignment and text."""
+    x, y, anchor = label
+    width = len(text) * LABEL_CHAR + LABEL_PAD
+    left = {"start": x - LABEL_PAD / 2, "end": x - width + LABEL_PAD / 2}.get(
+        anchor, x - width / 2
     )
-    if abs(a[1] - b[1]) < 0.5:  # horizontal: label above the line
-        return ((a[0] + b[0]) / 2, a[1] - 9, "middle")
-    return (a[0] + 10, (a[1] + b[1]) / 2 + 4, "start")  # vertical: label to the right
+    return (left, y - LABEL_ASCENT, width, LABEL_ASCENT + LABEL_DESCENT)
+
+
+def badge_box(route: Route) -> Rect | None:
+    """The box of a step badge (see ``render._step_badge``), if the edge has one."""
+    if route.edge.step is None or len(route.points) < 2:
+        return None
+    (x1, y1), (x2, y2) = route.points[0], route.points[1]
+    length = abs(x2 - x1) + abs(y2 - y1) or 1
+    t = min(18.0, length / 2) / length
+    x, y = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+    return (x - BADGE_R, y - BADGE_R, 2 * BADGE_R, 2 * BADGE_R)
+
+
+def _overlap(a: Rect, b: Rect) -> float:
+    """Area two rectangles share (0 when they only touch)."""
+    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    return w * h if w > 0 and h > 0 else 0.0
+
+
+def segment_rect(a: Point, b: Point, half: float = 1.0) -> Rect:
+    """An orthogonal segment as a thin rectangle (``half`` is half the stroke width)."""
+    x0, x1 = sorted((a[0], b[0]))
+    y0, y1 = sorted((a[1], b[1]))
+    return (x0 - half, y0 - half, x1 - x0 + 2 * half, y1 - y0 + 2 * half)
+
+
+def _label_candidates(points: list[Point]) -> list[tuple[float, float, str]]:
+    """Spots beside each segment, longest segment and middle positions first."""
+    segments = sorted(
+        pairwise(points),
+        key=lambda seg: -(abs(seg[0][0] - seg[1][0]) + abs(seg[0][1] - seg[1][1])),
+    )
+    spots: list[tuple[float, float, str]] = []
+    for a, b in segments:
+        for t in (0.5, 0.35, 0.65, 0.22, 0.78, 0.1, 0.9):
+            x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+            for gap in (6.0, 15.0, 26.0):
+                if abs(a[1] - b[1]) < 0.5:  # horizontal: above, then below the line
+                    spots.append((x, y - gap, "middle"))
+                    spots.append((x, y + gap + LABEL_ASCENT, "middle"))
+                else:  # vertical: to the right, then to the left
+                    spots.append((x + gap, y + 4, "start"))
+                    spots.append((x - gap, y + 4, "end"))
+    return spots
+
+
+def _place_labels(result: Layout, head: float) -> None:
+    """Put each edge label where it covers no node, group title, label, badge or line.
+
+    Every candidate spot beside every segment is tried, middle of the longest segment
+    first. When nothing is fully clear the spot with the least overlap wins.
+    """
+    solid: list[Rect] = [p.rect for p in result.nodes]
+    for box in result.boxes:
+        x, y, _w, _h = box.rect
+        # the title bar: icon, name and the collapse button the page adds top-right
+        title = len(box.group.name) * 7.8 + (64 if box.group.icon else 40)
+        solid.append((x, y, min(box.rect[2], title), min(head, box.rect[3])))
+        solid.append((x + box.rect[2] - 34, y, 34, 30))
+    for route in result.routes:
+        badge = badge_box(route)
+        if badge:
+            solid.append(badge)
+    lines = [
+        segment_rect(a, b, 1.5)
+        for route in result.routes
+        for a, b in pairwise(route.points)
+    ]
+    placed: list[Rect] = []
+    for route in result.routes:
+        if not route.edge.label:
+            continue
+        best: tuple[float, tuple[float, float, str]] | None = None
+        for spot in _label_candidates(route.points):
+            box = label_box(spot, route.edge.label)
+            cost = sum(_overlap(box, r) for r in solid)
+            cost += sum(_overlap(box, r) for r in placed)
+            cost += sum(_overlap(box, r) for r in lines)
+            if best is None or cost < best[0] - 1e-6:
+                best = (cost, spot)
+            if cost == 0:
+                break
+        assert best is not None
+        route.label = best[1]
+        placed.append(label_box(best[1], route.edge.label))
 
 
 def _normalise(result: Layout, margin: float) -> None:
@@ -420,8 +514,9 @@ def _normalise(result: Layout, margin: float) -> None:
         xs += [p[0] for p in r.points]
         ys += [p[1] for p in r.points]
         if r.label:
-            xs.append(r.label[0] + (60 if r.label[2] == "start" else 40))
-            xs.append(r.label[0] - (0 if r.label[2] == "start" else 40))
+            x, y, w, h = label_box(r.label, r.edge.label)
+            xs += [x, x + w]
+            ys += [y, y + h]
     dx, dy = margin - min(xs), margin - min(ys)
     result.width = max(xs) + dx + margin
     result.height = max(ys) + dy + margin

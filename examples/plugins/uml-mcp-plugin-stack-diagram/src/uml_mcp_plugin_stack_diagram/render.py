@@ -12,6 +12,8 @@ from __future__ import annotations
 from html import escape
 from typing import ClassVar
 
+from mcp_core.plugins.interact import ix_attrs
+
 from .layout import Box, Layout, Metrics, Placed, Route
 from .spec import EDGE_TONES, Group, Node, Spec
 
@@ -128,14 +130,27 @@ def _step_badge(route: Route, step: int, tone: str) -> str:
     )
 
 
-def edge_svg(route: Route, skin: Skin) -> str:
+def edge_svg(route: Route, skin: Skin, *, ix: bool = False) -> str:
+    """One edge. ``ix`` adds the page's hover/hide markup and a wide invisible hit line."""
     edge = route.edge
     d = rounded_path(route.points)
     dash = " e-dash" if edge.dashed else ""
     glow = f'<path class="glow e-{edge.tone}" d="{d}"/>' if skin.glow else ""
+    marks = hit = ""
+    if ix:
+        info = [f"step {edge.step}"] if edge.step is not None else []
+        if edge.dashed:
+            info.append("dashed")
+        marks = ix_attrs(
+            from_=edge.source,
+            to=edge.target,
+            label=edge.label or "Connection",
+            info="\n".join(info),
+        )
+        hit = f'<path class="hit" d="{d}"/>'
     out = (
-        f'<g class="edge" data-from="{escape(edge.source, quote=True)}" data-to="{escape(edge.target, quote=True)}">'
-        f'{glow}<path class="line e-{edge.tone}{dash}" d="{d}" marker-end="url(#ar-{edge.tone})"/>'
+        f'<g class="edge" data-from="{escape(edge.source, quote=True)}" data-to="{escape(edge.target, quote=True)}"{marks}>'
+        f'{hit}{glow}<path class="line e-{edge.tone}{dash}" d="{d}" marker-end="url(#ar-{edge.tone})"/>'
     )
     if edge.step is not None:
         out += _step_badge(route, edge.step, edge.tone)
@@ -193,6 +208,22 @@ def node_tone(spec: Spec, skin: Skin, node: Node) -> str | None:
     return None
 
 
+def style_name(style: str) -> str:
+    """A group style as a legend label: ``aws`` -> ``AWS``, ``vendor`` -> ``Vendor``."""
+    return {"aws": "AWS", "gcp": "GCP"}.get(style, style.replace("-", " ").title())
+
+
+def group_trail(spec: Spec, group_id: str | None) -> list[str]:
+    """Names of a group and its parents, outermost first."""
+    groups = {g.id: g for g in spec.groups}
+    names: list[str] = []
+    cursor = groups.get(group_id) if group_id else None
+    while cursor is not None:
+        names.append(cursor.name)
+        cursor = groups.get(cursor.parent) if cursor.parent else None
+    return names[::-1]
+
+
 def legend_counts(spec: Spec, skin: Skin) -> list[tuple[str, str, int]]:
     """``(style, tone, node count)`` for every group style in use, in first-use order."""
     groups = {g.id: g for g in spec.groups}
@@ -226,10 +257,42 @@ def svg_parts(
     height = lay.height + top + foot
 
     markers = marker_defs({r.edge.tone for r in lay.routes})
+    groups = {g.id: g for g in spec.groups}
+
+    def group_svg(box: Box) -> str:
+        markup = skin.group(box, skin.group_tone(box.group))
+        if not live:
+            return markup
+        g = box.group
+        marks = ix_attrs(
+            group=g.id,
+            in_=g.parent,
+            cat=g.style,
+            label=g.name,
+            info=style_name(g.style),
+        )
+        return f"<g{marks}>{markup}</g>"
+
+    def node_svg(placed: Placed) -> str:
+        n = placed.node
+        markup = skin.node(placed, node_tone(spec, skin, n))
+        if not live:
+            return markup
+        trail = group_trail(spec, n.group)
+        info = [n.role, n.tag, " › ".join(trail)]
+        marks = ix_attrs(
+            node=n.id,
+            in_=n.group,
+            cat=groups[n.group].style if n.group else None,
+            label=n.name,
+            info="\n".join(line for line in info if line),
+        )
+        return f"<g{marks}>{markup}</g>"
+
     body = (
-        "".join(skin.group(box, skin.group_tone(box.group)) for box in lay.boxes)
-        + "".join(edge_svg(route, skin) for route in lay.routes)
-        + "".join(skin.node(p, node_tone(spec, skin, p.node)) for p in lay.nodes)
+        "".join(group_svg(box) for box in lay.boxes)
+        + "".join(edge_svg(route, skin, ix=live) for route in lay.routes)
+        + "".join(node_svg(p) for p in lay.nodes)
     )
     chrome = skin.header(spec, width, theme) if top else ""
     legend = skin.legend(spec, width, top + lay.height, counts) if foot else ""
@@ -260,11 +323,13 @@ def render_svg(spec: Spec, lay: Layout, skin: Skin) -> str:
 __all__ = [
     "Skin",
     "edge_svg",
+    "group_trail",
     "marker_defs",
     "node_tone",
     "preset_css",
     "render_svg",
     "resolve_theme",
+    "style_name",
     "svg_parts",
     "vars_css",
 ]

@@ -31,14 +31,26 @@ diagrams only, not the other kinds the original archify project offers.
 
 Static SVGs get a title block, the preset's look and a **legend** with a node count per group
 style. The HTML page has its own header with a preset picker, a **Live** toggle that animates the
-edges (off for reduced motion), zoom and fit, and the theme toggle.
+edges (off for reduced motion), the theme toggle and the shared
+[interactive controls](interactivity.md).
 
-## Interacting with the page
+## Interactions
 
-* **Click a node** to focus it: everything not upstream or downstream of it dims, and a detail
-  panel lists its role, group, reach counts and incoming and outgoing links (click one to jump).
-* **Shift+click a second node** to show the shortest path between them.
-* **Esc** or a click on empty space clears the focus.
+| Control | What it does |
+| --- | --- |
+| **−** / **+**, readout, **Fit**, **Reset** | Zoom, fit the drawing (beside the detail panel when it is open), or fit and show everything |
+| Drag, wheel, pinch, `+` `-` `0` | Pan and zoom; a drag never counts as a click on a node |
+| Legend entry, **Show ▾** | Hide a group style (security, backend...) with its groups, nodes and edges; in a sequence, hide calls, replies or self messages |
+| **±** on a group | Collapse it: nested groups, member nodes and their edges hide |
+| Hover | Lights up a node's, edge's or lifeline's connections; the tooltip shows role, tag and group trail |
+| Click a node | Focus it: everything not upstream or downstream dims, and a detail panel lists its role, group, reach counts and links (click one to jump) |
+| Shift+click | The shortest path from the focused node to this one |
+| `Esc`, a click on empty space | Clear the focus |
+| **Screenshot**, **Export ▾** | PNG of the view; SVG, PNG or an interactive HTML file (keeps hidden styles, zoom, theme, preset and Live) |
+| Preset, **Live**, theme | Switch the look; animate the edges; switch light and dark |
+
+Edge labels are placed so they never cover a card, a group title, another label or a line
+(see the [stack-diagram layout](stack-diagram.md#layout)).
 
 ## Sequence diagrams
 
