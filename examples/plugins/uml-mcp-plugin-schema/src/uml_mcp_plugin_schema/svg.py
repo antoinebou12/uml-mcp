@@ -10,8 +10,10 @@ from __future__ import annotations
 import re
 from html import escape
 
+from mcp_core.plugins.interact import ix_attrs
+
 from .layout import HEADER, MARGIN, ROW, Card, Layout, Route, clip
-from .model import Schema
+from .model import Relation, Schema, Table
 
 PALETTES: dict[str, dict[str, str]] = {
     "light": {
@@ -134,12 +136,41 @@ def _f(v: float) -> str:
     return f"{v:.1f}".rstrip("0").rstrip(".")
 
 
-def _card(card: Card, tid: str, tone: int | None, join: bool) -> str:
+def cardinality(rel: Relation) -> str:
+    """``N:1 optional`` style: the source end, then the target end."""
+    a = "N" if rel.source_card == "many" else "1"
+    b = "N" if rel.target_card == "many" else "1"
+    return f"{a}:{b}" + (" optional" if rel.optional else "")
+
+
+def _table_info(schema: Schema, t: Table) -> str:
+    """Tooltip lines for a table card on the interactive page."""
+    n = len(t.columns)
+    lines = [f"{n} column{'s' * (n != 1)}"]
+    pks = [c.name for c in t.columns if c.pk]
+    if pks:
+        lines.append("PK: " + ", ".join(pks))
+    out = [r for r in schema.relations if r.source == t.name]
+    inc = {r.source for r in schema.relations if r.target == t.name}
+    if out:
+        refs = [f"{', '.join(r.columns) or r.source_column} → {r.target}" for r in out]
+        shown = refs[:3] + ([f"+{len(refs) - 3} more"] if len(refs) > 3 else [])
+        lines.append("FK: " + "; ".join(shown))
+    if inc:
+        lines.append(f"Referenced by {len(inc)} table{'s' * (len(inc) != 1)}")
+    if t.name in schema.join_tables:
+        lines.append("Join table (M:N)")
+    if t.group:
+        lines.append("Group: " + t.group)
+    return "\n".join(lines)
+
+
+def _card(card: Card, tid: str, tone: int | None, join: bool, marks: str = "") -> str:
     t = card.table
     x, y, w, h = card.x, card.y, card.w, card.h
     tone_cls = f" tone-{tone}" if tone is not None else ""
     parts = [
-        f'<g class="table{tone_cls}" id="t-{tid}" data-table="{escape(t.name)}">',
+        f'<g class="table{tone_cls}" id="t-{tid}" data-table="{escape(t.name)}"{marks}>',
         f'<rect class="card" x="{x}" y="{y}" width="{w}" height="{h}" rx="9"/>',
         (
             f'<path class="head" d="M{x + 1} {y + HEADER}V{y + 9}a8 8 0 0 1 8-8h{w - 18}'
@@ -238,14 +269,21 @@ def _path(points: list[tuple[float, float]], radius: float = 7) -> str:
     return "".join(d)
 
 
-def _route(i: int, r: Route) -> str:
+def _route(i: int, r: Route, interactive: bool = False) -> str:
     rel = r.relation
     d = _path(r.points)
     (sx, sy), (tx, ty) = r.points[0], r.points[-1]
+    # the wire, its crow's feet and its label share one group, so they hover and hide
+    # together with their tables on the interactive page
+    marks = (
+        ix_attrs(from_=rel.source, to=rel.target, info=cardinality(rel))
+        if interactive
+        else ""
+    )
     out = [
         (
             f'<g class="rel" id="r-{i}" data-from="{escape(rel.source)}" data-to="{escape(rel.target)}" '
-            f'data-fcol="{escape(rel.source_column)}" data-tcol="{escape(rel.target_column)}">'
+            f'data-fcol="{escape(rel.source_column)}" data-tcol="{escape(rel.target_column)}"{marks}>'
         ),
         (
             f"<title>{escape(rel.source)}.{escape(', '.join(rel.columns))} → "
@@ -303,22 +341,39 @@ def svg_parts(
         ),
         '<g class="groups">',
     ]
+    gid = {g.name: f"g{i}" for i, g in enumerate(lay.groups)}
     for g in lay.groups:
         tone = tone_of[g.name]
         label = clip(g.name.upper(), 40)
+        n = len(g.tables)
+        marks = (
+            ix_attrs(group=gid[g.name], label=g.name, info=f"{n} table{'s' * (n != 1)}")
+            if not static
+            else ""
+        )
         body.append(
-            f'<g class="group tone-{tone}" data-group="{escape(g.name)}">'
+            f'<g class="group tone-{tone}" data-group="{escape(g.name)}"{marks}>'
             f'<rect class="gbox" x="{_f(g.x)}" y="{_f(g.y)}" width="{_f(g.w)}" height="{_f(g.h)}" rx="14"/>'
             f'<text class="glabel" x="{_f(g.x + 16)}" y="{_f(g.y + 23)}">{escape(label)}</text></g>'
         )
     body.append('</g><g class="rels">')
-    body += [_route(i, r) for i, r in enumerate(lay.routes)]
+    body += [_route(i, r, not static) for i, r in enumerate(lay.routes)]
     body.append('</g><g class="tables">')
     for t in schema.tables:
         tone = tone_of.get(t.group) if t.group else None
-        body.append(
-            _card(lay.cards[t.name], ids[t.name], tone, t.name in schema.join_tables)
+        join = t.name in schema.join_tables
+        marks = (
+            ix_attrs(
+                node=t.name,
+                cat="join" if join else "table",
+                label=t.name,
+                info=_table_info(schema, t),
+                in_=gid.get(t.group),
+            )
+            if not static
+            else ""
         )
+        body.append(_card(lay.cards[t.name], ids[t.name], tone, join, marks))
     body.append("</g></svg>")
     return "".join(body), sheet
 

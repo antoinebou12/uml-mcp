@@ -20,7 +20,20 @@ from .svg import render_svg
 
 __all__ = ["SchemaError", "SchemaRenderer", "parse"]
 
-FEATURES = ("zoom", "pan", "fit", "theme", "inspect", "search", "trace")
+FEATURES = (
+    "zoom",
+    "pan",
+    "fit",
+    "hide",
+    "collapse",
+    "hover",
+    "screenshot",
+    "export",
+    "theme",
+    "inspect",
+    "search",
+    "trace",
+)
 
 
 class SchemaRenderer:
