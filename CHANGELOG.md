@@ -15,6 +15,10 @@ No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
   groups (no dangling edges), hover highlights with a tooltip, a Screenshot of the current view,
   and SVG, PNG or HTML export. The HTML export reopens offline with the same state. The
   `architecture` page gains pan/zoom. See `docs/plugins/interactivity.md`.
+- The interactive helper takes `foldAt` (where a group's ± button goes), `fitMode: 'width'` for
+  tall drawings and a per-view `scope`/`setScope` for pages with several drawings. Its ± buttons
+  keep a usable size when zoomed out, and hover pauses while a node is dragged. The C4, D3,
+  statechart and timeline pages use these in place of their own workarounds.
 - `tools.discovery` (`MCP_TOOL_DISCOVERY`): `search` lists only `tools.pinned` plus
   FastMCP's BM25 `search_tools`/`call_tool` (about 4,300 instead of 19,000 characters at
   connect); `code` turns on FastMCP Code Mode (`search`, `get_schema`, `execute` in the Monty

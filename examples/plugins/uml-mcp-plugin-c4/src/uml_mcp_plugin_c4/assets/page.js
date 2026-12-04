@@ -49,44 +49,25 @@
   // ------------------------------------------------------------------ pan and zoom
   // The shared helper (UmlInteract) owns pan, zoom, fit and the keys; it hands each change
   // to place(), which turns it into the visible drawing's viewBox.
-  var ix = null, lastK = 1;
+  var ix = null;
   function setBox(svg, box) { svg._box = box; svg.setAttribute('viewBox', box.map(function (v) { return v.toFixed(1); }).join(' ')); }
   function place(k, x, y) {
     var svg = cur(), f = svg._full, r = main.getBoundingClientRect();
     setBox(svg, [f[0] - x / k, f[1] - y / k, Math.max(1, r.width) / k, Math.max(1, r.height) / k]);
-    lastK = k;
-    sizeFolds();
   }
-  // the boundary's collapse button is drawn in diagram units: keep it a usable size on
-  // screen when a large view is zoomed out, pinned to the frame's top-right corner
-  function sizeFolds() {
-    var s = Math.min(3, Math.max(1, 1 / lastK));
-    cur().querySelectorAll('.boundary > .ix-fold').forEach(function (f) {
-      var frame = f.parentNode.querySelector('.frame');
-      var right = +frame.getAttribute('x') + +frame.getAttribute('width'), top = +frame.getAttribute('y');
-      f.setAttribute('transform', 'translate(' + (right - 30 * s) + ',' + (top + 6 * s) + ') scale(' + s + ')');
-    });
+  // a boundary's collapse button sits in its frame's top-right corner (the helper scales it
+  // up when a large view is zoomed out)
+  function foldAt(g, bb, gid, s) {
+    var frame = g.querySelector(':scope > .frame');
+    if (!frame) return null;
+    return { x: +frame.getAttribute('x') + +frame.getAttribute('width') - 30 * s, y: +frame.getAttribute('y') + 6 * s };
   }
   function fit() { if (ix) ix.fit(); }
-  // Only the drawing on screen carries live data-ix-* markup for the helper; the other
-  // drawings keep theirs parked as data-ixp-* so hide, collapse and hover see one view.
-  function mark(svg, live) {
-    var from = live ? 'data-ixp-' : 'data-ix-', to = live ? 'data-ix-' : 'data-ixp-';
-    svg.querySelectorAll('*').forEach(function (n) {
-      Array.from(n.attributes).forEach(function (a) {
-        if (a.name.indexOf(from) !== 0) return;
-        n.setAttribute(to + a.name.slice(from.length), a.value);
-        n.removeAttribute(a.name);
-      });
-    });
-  }
-  document.querySelectorAll('svg.view').forEach(function (svg) { mark(svg, false); });
-  /* Show ``svg`` as the current drawing: fitted, with the helper's markup and folds. */
-  function show(svg, old) {
-    if (old && old !== svg) mark(old, false);
-    mark(svg, true);
+  /* Show ``svg`` as the current drawing: fitted, and the helper's scope for hide, collapse
+     and hover, so they only see the view on screen. */
+  function show(svg) {
     svg.classList.add('on');
-    if (ix) { ix.clearHover(); ix.fit(); ix.refresh(); sizeFolds(); }
+    if (ix) { ix.setScope(svg); ix.fit(); }
   }
 
   // ------------------------------------------------------------------ views
@@ -128,7 +109,7 @@
     hideCard();
     current = key;
     cur.dir = newSvg.dataset.dir;
-    show(newSvg, oldSvg);
+    show(newSvg);
     if (oldSvg && !reduce && newSvg.animate) {
       var origin = down ? centreOf(oldSvg, pivot) : centreOf(newSvg, pivot);
       oldSvg.style.transformOrigin = origin; newSvg.style.transformOrigin = origin;
@@ -341,10 +322,10 @@
       if (!ix.fitted) ix.setView(ix.view());  // keep the zoom, match the new frame
       return;
     }
-    var keep = selected, old = cur();
+    var keep = selected;
     cur.dir = next;
     settle();
-    show(cur(), old);
+    show(cur());
     if (keep) select(keep, { quiet: card.hidden });
   });
 
@@ -356,6 +337,8 @@
     main: main,
     toolbar: document.querySelector('header .bar'),
     content: cur,
+    scope: cur(),
+    foldAt: foldAt,
     size: function () { var f = cur()._full; return [f[2], f[3]]; },
     transform: place,
     name: data.title,
@@ -372,7 +355,6 @@
     save: function () { return { view: current, theme: root.className }; },
     onReset: function () { hideCard(); clearSelection(); },
   });
-  sizeFolds();
   document.querySelectorAll('svg.view .legend .key').forEach(function (k) { ix.bindLegend(k, k.dataset.key); });
   if (data.select && !saved.view) select(data.select, { quiet: true });
   window.__c4 = {

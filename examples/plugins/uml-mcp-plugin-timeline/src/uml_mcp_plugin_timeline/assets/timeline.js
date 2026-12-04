@@ -92,7 +92,7 @@
 
   // ---- state --------------------------------------------------------------------------------
   var S = { ppd: 3, t0: FIRST, sy: 0, selected: null, lane: '', owner: '', status: '', fitted: true };
-  var laneGroup = {};
+  var laneGroup = {}, laneTop = {};
   TL.lanes.forEach(function (l, n) { laneGroup[l.id] = 'lane' + n; });
   // hidden by the helper (Show menu, legend, collapsed lane): drawn but not packed
   function ixHidden(i) {
@@ -510,19 +510,17 @@
     document.querySelectorAll('[data-level]').forEach(function (b) {
       b.setAttribute('aria-pressed', String(b.getAttribute('data-level') === unit));
     });
+    out.layout.boxes.forEach(function (b) { laneTop[b.id] = b.y; });
     if (ix) {
       ix.refresh();
-      placeFolds(out);
       ix.showZoom(S.ppd / fitPpd());
     }
   }
   function schedule() { if (!queued) { queued = true; window.requestAnimationFrame(render); } }
-  // the helper puts a lane's fold at the top right of its gutter label; sit it under the name
-  function placeFolds(out) {
-    out.layout.boxes.forEach(function (b) {
-      var fold = stage.querySelector('.ix-fold[data-ix-fold="' + laneGroup[b.id] + '"]');
-      if (fold) fold.setAttribute('transform', 'translate(28,' + (b.y + 27) + ')');
-    });
+  // a lane's fold sits under its name in the gutter, not at the label's top-right corner
+  function laneFold(el) {
+    var y = laneTop[el.getAttribute('data-lane')];
+    return y === undefined ? null : { x: 28, y: y + 27 };
   }
 
   // ---- view: fit, zoom, pan, now --------------------------------------------------------------------
@@ -759,6 +757,7 @@
   render();
   catColors();
   ix = UmlInteract.create({
+    foldAt: laneFold,
     main: view,
     content: function () { return stage.querySelector('svg'); },
     toolbar: document.querySelector('.toolbar'),

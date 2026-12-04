@@ -50,7 +50,7 @@ var UmlViewer = (function () {
   }
 
   // the helper's transient classes; what is hidden is re-applied from the saved state
-  var IX_CLASSES = ['ix-hidden', 'ix-collapsed', 'ix-hover', 'ix-rel', 'ix-hovering', 'ix-legend-item', 'ix-drag'];
+  var IX_CLASSES = ['ix-hidden', 'ix-collapsed', 'ix-hover', 'ix-rel', 'ix-hovering', 'ix-legend-item'];
 
   // A copy without the transient state (zoom, hover, drag, selection, the helper's buttons).
   function cleanClone(root, keepView) {
@@ -305,10 +305,7 @@ var UmlViewer = (function () {
     }
 
     // while a node is dragged the tooltip would only get in the way
-    function dragging(on) {
-      document.body.classList.toggle('ix-drag', on);
-      if (on && ix) ix.clearHover();
-    }
+    function dragging(on) { if (ix) ix.pauseHover(on); }
 
     // fitFirst: open fitted to the frame, without an animation (the force graph's canvas
     // already is its drawing, so it opens as drawn)
@@ -323,6 +320,7 @@ var UmlViewer = (function () {
       ix = UmlInteract.create({
         main: document.querySelector('main'), scope: svg.node(), toolbar: document.querySelector('header .bar'),
         name: o.title || o.name, engine: engine, cats: cats, catsTitle: 'Legend', groupsTitle: 'Containers',
+        foldAt: o.foldAt,
         content: function () { return svg.node(); },
         svgText: function () { return svgText(svg.node(), canvasBox(svg, vp)); },
         viewSvgText: function () { var v = visibleBox(svg.node()); return svgText(svg.node(), v.box, true, v.size); },
@@ -336,7 +334,8 @@ var UmlViewer = (function () {
       return ix;
     }
 
-    return { zoom: zoom, fit: fit, fitTo: fitTo, button: button, dragging: dragging, start: start,
+    function placeFolds() { if (ix) ix.placeFolds(); }
+    return { zoom: zoom, fit: fit, fitTo: fitTo, button: button, dragging: dragging, start: start, placeFolds: placeFolds,
       showDetails: showDetails, hideDetails: hideDetails, get ix() { return ix; } };
   }
 

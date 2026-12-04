@@ -437,7 +437,7 @@ var UmlInteract = (function () {
       });
       placeFolds();
     }
-    // An SVG fold sits at its group's top-right corner, or where o.foldAt(el, bbox, gid) says
+    // An SVG fold sits at its group's top-right corner, or where o.foldAt(el, bbox, gid, scale) says
     // ({x, y}: the button's top-left in the group's units). In css and transform modes it
     // grows as the drawing zooms out, so it stays a usable size on screen.
     var foldK = 1;
@@ -455,7 +455,7 @@ var UmlInteract = (function () {
         try { bb = el.getBBox(); } catch (err) { bb = null; }
         fold.style.removeProperty('display');
         if (!bb) return;
-        if (o.foldAt) at = o.foldAt(el, bb, gid);
+        if (o.foldAt) at = o.foldAt(el, bb, gid, sc);
         if (!at) at = { x: bb.x + bb.width - 6 - 24 * sc, y: bb.y + 6 * sc };
         fold.setAttribute('transform', 'translate(' + (+at.x).toFixed(2) + ',' + (+at.y).toFixed(2) + ')' + (sc !== 1 ? ' scale(' + sc.toFixed(3) + ')' : ''));
       });
