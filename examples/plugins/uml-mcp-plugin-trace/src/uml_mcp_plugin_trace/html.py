@@ -1,5 +1,9 @@
 """The standalone, CSP-locked interactive page around the two trace views.
 
+* The shared interactivity helper (``mcp_core.plugins.interact``) sits at the top of the
+  page's one script and its CSS in the one stylesheet: zoom, Fit, Reset, Show (kinds and
+  folds), hover, Screenshot and Export come from it; the script is the last element in
+  ``<body>`` so the HTML export can replay the page as served.
 * The trace reaches the page only as JSON in a ``<script type="application/json">`` block
   with ``<``, ``>`` and ``&`` escaped; the script shows every string with ``textContent``.
 * The ``Content-Security-Policy`` allows exactly the one script and the one stylesheet on
@@ -15,6 +19,8 @@ from functools import cache
 from html import escape
 from importlib.resources import files
 from typing import Any
+
+from mcp_core.plugins.interact import INTERACT_CSS, with_interact
 
 from .docs import step_docs
 from .spec import Trace
@@ -103,8 +109,8 @@ def page(trace: Trace) -> str:
     flow = flow_svg(trace, theme=theme, page=True).replace(
         'class="view flow"', 'class="view flow" hidden', 1
     )
-    script = asset("trace.js")
-    style = asset("page.css") + page_css()
+    script = with_interact(asset("trace.js"))
+    style = asset("page.css") + page_css() + INTERACT_CSS
     csp = (
         "default-src 'none'; "
         f"script-src 'sha256-{_hash(script)}'; "
@@ -127,25 +133,16 @@ def page(trace: Trace) -> str:
         '<button id="v-flow" type="button" aria-pressed="false">Flow</button></span>'
         '<button id="crit" type="button" aria-pressed="false" title="Highlight the steps that decide the total time">Critical path</button>'
         '<button id="collapse" type="button" aria-pressed="false" title="Fold sub-agents">Collapse</button>'
-        '<button id="zout" type="button" aria-label="Zoom out">−</button>'
-        '<span id="zoomval" class="zoom">100%</span>'
-        '<button id="zin" type="button" aria-label="Zoom in">+</button>'
-        '<button id="fit" type="button">Fit</button>'
         '<button id="theme" type="button">Theme</button>'
-        '<details class="menu" id="export"><summary>Export</summary><div class="items">'
-        '<button id="save" type="button">Save SVG</button>'
-        '<button id="png" type="button">Save PNG</button>'
-        '<button id="html" type="button">Save HTML</button></div></details>'
         "</div></header>"
         f'<main><div id="stage">{waterfall}{flow}</div>'
-        '<aside id="card" hidden aria-live="polite" aria-label="Step details">'
+        '<aside id="card" hidden data-ix-nopan aria-live="polite" aria-label="Step details">'
         '<button id="c-close" type="button" class="close" aria-label="Close">×</button>'
         '<div class="c-head"><span id="c-dot"></span><div><div id="c-kind" class="kicker"></div>'
         '<h2 id="c-title"></h2><div id="c-sub" class="sub"></div></div></div>'
         '<button id="c-docs" type="button" class="docs" hidden>Open documentation ↗</button>'
         '<div id="c-body"></div></aside>'
-        '<div id="tip" role="tooltip" hidden></div>'
-        '<div class="hint">Click a step for details · ▸ folds a step · drag to pan · scroll to zoom</div>'
+        '<div class="hint">Hover a step to see what it calls · click for details · ▸ folds a step · drag to pan · scroll to zoom</div>'
         "</main>"
         '<output id="status" class="sr-only" aria-live="polite"></output>'
         f'<script type="application/json" id="trace">{json_for_script(page_data(trace))}</script>'

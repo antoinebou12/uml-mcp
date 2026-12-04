@@ -13,8 +13,9 @@ uml-mcp plugins enable trace
 
 * `svg`: a static waterfall with a summary header (total time, tokens in, out and cached,
   cost, tool calls, errors and retries), errors and retries marked.
-* `html`: an interactive page with a waterfall and a flow view, folding sub-agents, a detail
-  card per step, the critical path, light and dark, and SVG, PNG and HTML export.
+* `html`: an interactive page with a waterfall and a flow view, folding steps, hiding step
+  kinds from the legend, hover highlights, a detail card per step, the critical path, light
+  and dark, and the shared zoom, Screenshot and SVG, PNG and HTML export controls.
 
 ```json
 {

@@ -29,7 +29,19 @@ DESCRIPTION = (
     "adds a flow view, folding, step details and the critical path. JSON steps or "
     "OpenTelemetry GenAI spans; html or svg"
 )
-FEATURES = ("zoom", "pan", "fit", "theme", "inspect", "trace")
+FEATURES = (
+    "zoom",
+    "pan",
+    "fit",
+    "hide",
+    "collapse",
+    "hover",
+    "screenshot",
+    "export",
+    "theme",
+    "inspect",
+    "trace",
+)
 
 
 class TraceRenderer:

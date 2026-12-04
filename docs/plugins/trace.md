@@ -8,7 +8,7 @@ with their duration, tokens and cost.
 | Output | What you get |
 | --- | --- |
 | `svg` | A static waterfall: a summary header (total time, tokens in, out and cached, cost, tool calls, errors and retries), one bar per step, errors and retries marked, and a legend |
-| `html` | An interactive page: the waterfall and a flow (sequence) view, folding sub-agents, a detail card per step, the critical path, light and dark, SVG, PNG and HTML export |
+| `html` | An interactive page: the waterfall and a flow (sequence) view, folding steps, hiding step kinds, hover highlights, a detail card per step, the critical path, light and dark, a screenshot and SVG, PNG and HTML export |
 
 The page runs locally with no network access, in the sandboxed plugin frame, under a
 hash-based Content-Security-Policy. It ships with uml-mcp and is on by default
@@ -102,16 +102,33 @@ Attributes may be a plain mapping or the OTLP JSON `[{key, value: {stringValue}}
   Mistral, Cohere) or a known service as its tool (`postgres`, `elasticsearch`, `redis`,
   `aws:s3`...). It uses the [D3 plugin's](d3.md) map of official docs and opens through the host
   (`ui/open-link`) inside the MCP App.
-- **Hover** a row for its start, end and duration.
-- The **caret** next to a step with children folds it (or **ArrowLeft** / **ArrowRight** on a
-  focused row); **Collapse** folds every sub-agent.
 - **Critical path** dims everything but the chain of steps that decides the total time: the
   last child to finish, then the last to finish before it started, and so on, inside every step.
-- **Fit**, **−** / **+**, drag and scroll pan and zoom; the page opens fitted to its frame.
-- **Export** saves the current view as SVG or PNG (in the current theme, folded rows left out),
-  or the whole page as HTML.
+- In the flow view, call names sit above their arrow and the timing between the call and the
+  dashed return, so no label touches an arrow, an arrowhead, a status mark, a lane box or
+  another label (a halo keeps them readable where they pass over a lifeline).
 
-Inside the MCP App viewer the page drops its own title, since the viewer shows one.
+### Interactions
+
+The zoom, Show, Screenshot and Export controls are the shared ones every interactive uml-mcp
+page has (see [interactive controls](interactivity.md)).
+
+| Control | What it does |
+| --- | --- |
+| Hover a step | Lights up its parent and the steps inside it and dims the rest; the tooltip shows kind, status, start → end · duration, tokens in / out / cached, cost, model or tool and the note |
+| Click a step, Enter | Opens its detail card |
+| Caret ▸, ArrowLeft / ArrowRight | Folds or unfolds a step with children; the rows below close the gap in both views |
+| **Collapse** | Folds every sub-agent at once |
+| Legend entry, **Show** ▾ | Hides or shows a step kind (LLM call, Tool call, Retrieval, Sub-agent...); **Show** also lists every foldable step, and **Show all** brings everything back |
+| **−** / **+**, wheel, pinch, `+` `-` | Zoom around the pointer or the centre |
+| Drag | Pan (a long trace opens fitted to its width; drag down to read on) |
+| **Fit**, `0` | Fit the view again; **Reset** also shows everything |
+| Esc | Closes the card and any open menu |
+| **Screenshot** | PNG of what is on screen, at the current zoom, with hidden and folded rows left out |
+| **Export** ▾ | SVG or PNG of the whole current view (concrete colours, no page CSS), or HTML: the page itself, offline, reopening with the same view, folds, hidden kinds, critical path, theme and zoom |
+
+Inside the MCP App viewer the page drops its own title, since the viewer shows one, and the
+viewer's export buttons go through the same Export code.
 
 ## Try these prompts
 

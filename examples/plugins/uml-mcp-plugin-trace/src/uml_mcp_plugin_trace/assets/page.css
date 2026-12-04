@@ -14,14 +14,7 @@ button,summary{font:inherit;font-size:12px;color:var(--ink);background:var(--bg)
 button:hover,summary:hover{border-color:var(--accent)}
 button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:var(--track)}
-.zoom{min-width:40px;text-align:center;color:var(--muted);font-size:11px}
-details.menu{position:relative}
-details.menu summary{list-style:none}
-details.menu summary::-webkit-details-marker{display:none}
-details.menu .items{position:absolute;right:0;top:calc(100% + 4px);z-index:5;display:grid;gap:4px;padding:6px;background:var(--panel);border:1px solid var(--edge);border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
-details.menu .items button{white-space:nowrap;text-align:left}
-main{flex:1;min-height:0;position:relative;overflow:hidden;cursor:grab;touch-action:none}
-main.drag{cursor:grabbing}
+main{flex:1;min-height:0;position:relative;overflow:hidden}
 #stage{position:absolute;left:0;top:0;transform-origin:0 0;user-select:none;-webkit-user-select:none}
 #stage svg{display:block}
 #stage svg[hidden]{display:none}
@@ -30,8 +23,6 @@ main.drag{cursor:grabbing}
 .row:hover .rowbg,.msg:hover .rowbg{fill:var(--accent);fill-opacity:.08}
 .row:focus-visible .rowbg,.msg:focus-visible .rowbg{stroke:var(--accent);stroke-width:1.5}
 .row.sel .rowbg,.msg.sel .rowbg{fill:var(--accent);fill-opacity:.16}
-.caret path{transition:transform .15s}
-.folded .caret path{transform:rotate(-90deg)}
 .caret{cursor:pointer}
 .crit-on .row:not(.crit),.crit-on .msg:not(.crit){opacity:.32}
 .crit-on .row.crit .bar{stroke:#f59e0b;stroke-width:2.5}
@@ -67,12 +58,13 @@ main.drag{cursor:grabbing}
 .score{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
 .links{display:flex;flex-wrap:wrap;gap:4px}
 .links button{padding:2px 8px;font-size:11px}
-#tip{position:absolute;z-index:6;pointer-events:none;max-width:280px;padding:6px 9px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:12px;box-shadow:0 6px 18px rgba(0,0,0,.3)}
-#tip[hidden]{display:none}
-#tip b{display:block;overflow-wrap:anywhere}
 .hint{position:absolute;left:12px;bottom:8px;color:var(--muted);font-size:11px;pointer-events:none}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:640px){.hint{display:none}.stats{grid-template-columns:repeat(2,1fr)}}
+.caret path{transition:transform .15s}
+.folded .caret path{transform:rotate(-90deg)}
+.legend .lg{outline:none}
+.legend .lg:focus-visible rect{stroke:var(--accent);stroke-width:2}
 @media (prefers-reduced-motion:reduce){.caret path{transition:none}}
 :root[data-embedded="1"] .ident{display:none}
 :root[data-embedded="1"] header{padding:5px 8px;justify-content:flex-start}
