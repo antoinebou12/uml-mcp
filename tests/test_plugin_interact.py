@@ -35,7 +35,9 @@ def test_architecture_page_is_csp_locked_and_marked_up():
     page = (
         ArchitectureRenderer().render("architecture", EXAMPLE, "html").content.decode()
     )
-    script = re.search(r"<script>(.*?)</script>", page, re.DOTALL).group(1)
+    found = re.search(r"<script>(.*?)</script>", page, re.DOTALL)
+    assert found
+    script = found.group(1)
     digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
     assert f"script-src 'sha256-{digest}'" in unescape(page)
     assert "default-src 'none'" in unescape(page)

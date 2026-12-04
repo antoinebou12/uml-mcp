@@ -1987,7 +1987,8 @@ def test_huge_graphs_keep_labels_at_the_middle() -> None:
     links = [{"a": i, "b": i + 1, "w": 20.0} for i in range(399)]
     spots = force.place_link_labels(nodes, links)
     assert all(s is not None and s[2:] == (0, 0) for s in spots)
-    assert spots[0][:2] == (15.0, 0.0)
+    first = spots[0]
+    assert first is not None and first[:2] == (15.0, 0.0)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run labels.js")

@@ -43,8 +43,8 @@ The controls come from one helper, `mcp_core.plugins.interact`, that a page inli
 ```python
 from mcp_core.plugins.interact import INTERACT_CSS, ix_attrs, with_interact
 
-script = with_interact(PAGE_JS)      # helper first, inside the page's one hashed <script>
-style = PAGE_CSS + INTERACT_CSS      # inside the page's one hashed <style>
+script = with_interact(PAGE_JS)  # helper first, inside the page's one hashed <script>
+style = PAGE_CSS + INTERACT_CSS  # inside the page's one hashed <style>
 ```
 
 Put the script **last in `<body>`**: the helper captures the page as served when it starts,

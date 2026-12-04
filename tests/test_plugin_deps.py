@@ -698,8 +698,11 @@ def test_static_svg_puts_the_version_mark_inside_the_pill():
         marks += 1
         pill = g.find(f"{ns}rect[@class='pill']")
         badge = g.find(f"{ns}rect[@class='badge']")
-        x = float(mark.get("x"))
-        end = float(badge.get("x")) if badge is not None else float(pill.get("width"))
+        assert pill is not None
+        x = float(mark.get("x", "0"))
+        end = float(
+            badge.get("x", "0") if badge is not None else pill.get("width", "0")
+        )
         # "×2" is about 14px wide: it fits before the licence badge, inside the pill
         assert 0 < x and x + 14 <= end and end - x <= DUP_W
     assert marks == 2

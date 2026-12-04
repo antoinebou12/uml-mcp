@@ -37,6 +37,12 @@ TYPE = "state_machine"
 NS = "{http://www.w3.org/2000/svg}"
 
 
+def _grab(pattern: str, text: str) -> str:
+    found = re.search(pattern, text, re.DOTALL)
+    assert found
+    return found.group(1)
+
+
 def problems(source: dict) -> list[str]:
     return StatechartRenderer().validate(TYPE, json.dumps(source))
 
@@ -405,16 +411,16 @@ def test_page_marks_up_states_and_transitions_for_the_shared_controls():
     ):
         assert word in features
     page = renderer.render(TYPE, ORDER, "html").content.decode()
-    script = re.search(r"<script>(.*?)</script>", page, re.DOTALL)[1]
+    script = _grab(r"<script>(.*?)</script>", page)
     assert script.startswith(INTERACT_JS)
-    assert INTERACT_CSS in re.search(r"<style>(.*?)</style>", page, re.DOTALL)[1]
+    assert INTERACT_CSS in _grab(r"<style>(.*?)</style>", page)
     # the page's one script is the last element, so the HTML export captures it whole
     assert page.rstrip().endswith("</script></body></html>")
     # the simulator's restart and the view's reset are separate controls
     assert 'id="restart"' in page and 'id="reset"' not in page
     for gone in ("save-svg", "save-png", "save-html", 'id="zin"', 'id="fit"'):
         assert gone not in page
-    svg = ET.fromstring(re.search(r"<svg.*?</svg>", page, re.DOTALL)[0])
+    svg = ET.fromstring(_grab(r"(<svg.*?</svg>)", page))
     items = {
         el.get("data-id") or el.get("data-tid"): el
         for el in svg.iter()
@@ -422,13 +428,13 @@ def test_page_marks_up_states_and_transitions_for_the_shared_controls():
     }
     cart = items["cart"]
     assert (cart.get("data-ix-node"), cart.get("data-ix-cat")) == ("cart", "simple")
-    assert "internal: ADD_ITEM / addItem" in cart.get("data-ix-info")
+    assert "internal: ADD_ITEM / addItem" in cart.get("data-ix-info", "")
     assert items["delivered"].get("data-ix-cat") == "final"
     assert items["checkout.hist"].get("data-ix-cat") == "history"
     checkout = items["checkout"]
     assert checkout.get("data-ix-group") == "checkout"
-    assert "entry / startTimer" in checkout.get("data-ix-info")
-    assert "exit / stopTimer" in checkout.get("data-ix-info")
+    assert "entry / startTimer" in checkout.get("data-ix-info", "")
+    assert "exit / stopTimer" in checkout.get("data-ix-info", "")
     assert items["checkout.address"].get("data-ix-in") == "checkout"
     assert items["fulfilment.packing"].get("data-ix-group") == "fulfilment.packing"
     assert items["fulfilment.packing"].get("data-ix-in") == "fulfilment"
@@ -897,7 +903,7 @@ def test_screenshot_svg_and_html_export_reopen_on_the_same_step():
         root = ET.fromstring(svg)
         assert "var(--" not in svg and "ix-fold" not in svg and "ix-hidden" not in svg
         assert "picking" not in "".join(root.itertext())  # collapsed away
-        assert "sc-svg dark" in root.get("class")
+        assert "sc-svg dark" in root.get("class", "")
         style = root.find(f"{NS}style")
         assert style is not None
         assert ".sc-state.on>.sc-box" in (style.text or "")  # the highlight is kept
