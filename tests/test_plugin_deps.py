@@ -589,6 +589,122 @@ def test_page_is_csp_locked_and_offline():
     assert ' style="' not in html
 
 
+def test_page_declares_the_shared_interactions():
+    spec = DepsRenderer().diagram_types[TYPE]
+    for word in ("zoom", "pan", "fit", "hide", "collapse", "hover", "screenshot"):
+        assert word in spec.interaction_features
+    html = DepsRenderer().render(TYPE, EXAMPLE, "html").content.decode()
+    script = _grab(r"<script>(.*?)</script>", html)
+    assert script.startswith("var UmlInteract")
+    # the page's own zoom, export menu and host bridge are gone: the helper has them
+    for gone in ('id="zin"', 'id="export-menu"', 'id="save-svg"', 'id="fit"'):
+        assert gone not in html
+    assert script.count("uml-mcp/plugin-ready") == 1
+    assert script.count("uml-mcp/plugin-download") == 1
+    # the page's one script is the last element of the body, so the HTML export can copy it
+    assert html.rstrip().endswith("</script></body></html>")
+    # each kind on the legend stays a Show menu entry while its packages are hidden
+    assert 'data-legend="dev" data-ix-cat="dev"' in html
+
+
+# --------------------------------------------------------------- graph view, label room
+
+LAYOUT_SAMPLES = {
+    "package.json": EXAMPLE,
+    "template": TEMPLATE,
+    "JSON graph": GRAPH,
+    "requirements": REQUIREMENTS,
+    "package-lock": PACKAGE_LOCK,
+    "uv.lock": UV_LOCK,
+    "pyproject": PYPROJECT,
+}
+
+
+def _crossings(view, tree):
+    """Every name box that touches another name, a node or a line (empty when clean)."""
+    from uml_mcp_plugin_deps.layout import segment_hits_box
+
+    def hit(a, b):
+        return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+    nodes = {
+        pid: view.root_box if pid == tree.graph.root else view.node_box(pid)
+        for pid in tree.order
+    }
+    bad = []
+    boxes = {pid: placed[3] for pid, placed in view.labels.items()}
+    for pid, box in boxes.items():
+        bad += [(pid, "label", o) for o, b in boxes.items() if o < pid and hit(box, b)]
+        bad += [(pid, "node", o) for o, b in nodes.items() if hit(box, b)]
+        bad += [
+            (pid, "edge", f"{s}>{t}")
+            for s, t, seg in view.segments
+            if segment_hits_box(seg, box)
+        ]
+    return bad
+
+
+@pytest.mark.parametrize("name", list(LAYOUT_SAMPLES))
+def test_graph_view_names_never_sit_on_lines_nodes_or_names(name):
+    from uml_mcp_plugin_deps.layout import graph_view
+
+    tree = build(parse(LAYOUT_SAMPLES[name]))
+    view = graph_view(tree)
+    # every package but the project (named inside its pill) gets a name
+    assert set(view.labels) == set(tree.order[1:])
+    assert _crossings(view, tree) == []
+    # dots never overlap each other or the project pill
+    boxes = [view.root_box] + [view.node_box(pid) for pid in tree.order[1:]]
+    for a in range(len(boxes)):
+        for b in range(a + 1, len(boxes)):
+            x0, y0, x1, y1 = boxes[a]
+            u0, v0, u1, v1 = boxes[b]
+            assert not (x0 < u1 and u0 < x1 and y0 < v1 and v0 < y1)
+    # one segment per edge, between the two dots
+    assert len(view.segments) == len(tree.edges)
+
+
+def test_graph_view_on_a_large_lock_keeps_placed_names_clear():
+    from uml_mcp_plugin_deps.layout import graph_view
+
+    tree = build(parse((ROOT / "uv.lock").read_text(encoding="utf-8")))
+    view = graph_view(tree)
+    # dense hubs leave some names to the hover tooltip, but most are drawn, none overlap
+    assert len(view.labels) >= 0.6 * (len(tree.order) - 1)
+    assert _crossings(view, tree) == []
+
+
+def test_graph_view_reaches_the_page_data():
+    html = DepsRenderer().render(TYPE, GRAPH, "html").content.decode()
+    data = json.loads(
+        _grab(r'<script type="application/json" id="deps-data">(.*?)</script>', html)
+    )
+    root, rest = data["nodes"][0], data["nodes"][1:]
+    assert (root["gx"], root["gy"]) == (0, 0) and root["gw"] > 0
+    assert all({"gx", "gy", "gr", "lx", "ly", "la"} <= set(n) for n in rest)
+    assert {n["la"] for n in rest} <= {"start", "middle", "end"}
+
+
+def test_static_svg_puts_the_version_mark_inside_the_pill():
+    from uml_mcp_plugin_deps.layout import DUP_W
+
+    root = ET.fromstring(_svg(GRAPH))
+    ns = "{http://www.w3.org/2000/svg}"
+    marks = 0
+    for g in root.iter(f"{ns}g"):
+        mark = g.find(f"{ns}text[@class='dupmark']")
+        if mark is None:
+            continue
+        marks += 1
+        pill = g.find(f"{ns}rect[@class='pill']")
+        badge = g.find(f"{ns}rect[@class='badge']")
+        x = float(mark.get("x"))
+        end = float(badge.get("x")) if badge is not None else float(pill.get("width"))
+        # "×2" is about 14px wide: it fits before the licence badge, inside the pill
+        assert 0 < x and x + 14 <= end and end - x <= DUP_W
+    assert marks == 2
+
+
 # ------------------------------------------------------------------------------ browser
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -676,9 +792,10 @@ def test_page_collapse_filters_view_theme_and_export(browser):
     assert root.tag.endswith("svg") and "<style>" in svg and "web@1.0.0" in svg
     html = page.evaluate("window.__deps.htmlExport()")
     assert html.startswith("<!doctype html>") and 'id="deps-data"' in html
+    assert 'id="ix-state"' in html
     with page.expect_download() as download:
-        page.click("#export")
-        page.click("#save-svg")
+        page.click("#ix-export summary")
+        page.click("#ix-svg")
     assert download.value.suggested_filename == "web-1-0-0-dependencies.svg"
     reopened = browser.new_page()
     reopened.on("pageerror", lambda e: errors.append(str(e)))
@@ -706,7 +823,8 @@ def test_page_fits_a_small_chat_frame(browser):
     sel = page.locator("#canvas .node.sel").bounding_box()
     assert sel and canvas["y"] <= sel["y"] and sel["y"] + sel["height"] <= card["y"]
     page.click("#view-graph")
-    page.click("#fit")
+    page.click("#ix-fit")
+    assert page.evaluate("window.__deps.ix.fitted")
     assert not errors
 
 
@@ -740,3 +858,229 @@ def test_template_page_has_no_errors(browser):
     page, errors = _open(browser, TEMPLATE)
     assert page.locator("#canvas .node").count() == 2
     assert not errors
+
+
+# ------------------------------------------------------------- shared interactive controls
+
+
+def _hidden(page, selector: str) -> bool:
+    return "ix-hidden" in (page.get_attribute(selector, "class") or "")
+
+
+def _node(page, package_id: str) -> str:
+    return f'[data-ix-node="{page.evaluate(f"window.__deps.index({package_id!r})")}"]'
+
+
+def test_page_zoom_buttons_keys_and_fit(browser):
+    page, errors = _open(browser, EXAMPLE)
+    for control in ("#ix-zout", "#ix-zin", "#ix-fit", "#ix-reset", "#ix-shot"):
+        assert page.is_visible(control)
+    assert page.is_visible("#ix-show summary") and page.is_visible("#ix-export summary")
+    start = page.evaluate("window.__deps.scale")
+    page.click("#ix-zin")
+    assert page.evaluate("window.__deps.scale") == pytest.approx(start * 1.25)
+    assert page.inner_text("#ix-zoomval") == f"{round(start * 125)}%"
+    page.click("#ix-zout")
+    page.keyboard.press("-")
+    assert page.evaluate("window.__deps.scale") < start
+    page.keyboard.press("+")
+    page.keyboard.press("0")
+    assert page.evaluate("window.__deps.ix.fitted")
+    # drag on the empty canvas pans, and the click that ends it keeps the card closed
+    before = page.evaluate("window.__deps.ix.view().x")
+    page.mouse.move(600, 700)
+    page.mouse.down()
+    page.mouse.move(680, 700, steps=5)
+    page.mouse.up()
+    assert page.evaluate("window.__deps.ix.view().x") == pytest.approx(
+        before + 80, abs=2
+    )
+    # a click on a package still opens its card; the search box keeps its keys
+    page.click(f"{_node(page, 'zod')} rect")
+    assert page.inner_text("#card-title") == "zod"
+    page.fill("#search", "vi")
+    page.press("#search", "0")
+    assert page.input_value("#search") == "vi0"
+    page.click("#ix-reset")
+    assert page.evaluate("window.__deps.ix.fitted") and page.is_hidden("#card")
+    assert not errors
+
+
+def test_page_hides_kinds_from_show_menu_toolbar_and_legend(browser):
+    page, errors = _open(browser, PACKAGE_LOCK)
+    page.click("#ix-show summary")
+    dev = page.locator('#ix-show button[data-ix-key="dev"]')
+    assert "dev" in dev.inner_text()
+    dev.click()
+    assert "jest@29.7.0" not in page.evaluate("window.__deps.visible()")
+    # every toggle of the kind follows: menu entry, toolbar button, legend entry
+    assert dev.get_attribute("aria-pressed") == "false"
+    assert page.get_attribute('button[data-kind="dev"]', "aria-pressed") == "false"
+    assert page.get_attribute('.legend [data-legend="dev"]', "aria-pressed") == "false"
+    assert "1 off" in page.inner_text("#ix-show summary")
+    # the hidden kind stays in the menu, so it can be shown again from there
+    page.click("#view-graph")
+    assert page.locator('#ix-show button[data-ix-key="dev"]').count() == 1
+    assert "jest@29.7.0" not in page.evaluate("window.__deps.visible()")
+    page.click('.legend [data-legend="peer"]')
+    assert "react@18.3.1" not in page.evaluate("window.__deps.visible()")
+    page.click("#ix-show summary")
+    page.click("#ix-showall")
+    assert "jest@29.7.0" in page.evaluate("window.__deps.visible()")
+    assert "react@18.3.1" in page.evaluate("window.__deps.visible()")
+    assert page.get_attribute('button[data-kind="dev"]', "aria-pressed") == "true"
+    assert not errors
+
+
+def test_page_hover_shows_details_and_lights_up_neighbours(browser):
+    page, errors = _open(browser, PACKAGE_LOCK)
+    page.hover(f"{_node(page, 'express@4.21.1')} .pill")
+    assert page.is_visible("#ix-tip")
+    assert page.inner_text("#ix-tip b") == "express@4.21.1"
+    tip = page.inner_text("#ix-tip")
+    assert "version 4.21.1" in tip and "runtime dependency · direct" in tip
+    assert "depends on 2 · required by 1" in tip
+    rel = set(
+        page.evaluate(
+            "[...document.querySelectorAll('.node.ix-rel')].map(e => e.dataset.ixLabel)"
+        )
+    )
+    assert {"express@4.21.1", "debug@2.6.9", "qs@6.13.0", "web@1.0.0"} <= rel
+    assert "jest@29.7.0" not in rel
+    # in the tree, qs hangs under express only; hover still lights up ui, which needs it too
+    page.hover(f"{_node(page, 'qs@6.13.0')} .pill")
+    assert "ix-rel" in page.get_attribute(_node(page, "ui@0.1.0"), "class")
+    # the graph view draws every edge: hover an edge for its endpoints
+    page.click("#view-graph")
+    page.hover(f"{_node(page, 'jest@29.7.0')} circle")
+    assert page.inner_text("#ix-tip b") == "jest@29.7.0"
+    page.mouse.move(5, 790)
+    assert page.is_hidden("#ix-tip")
+    assert not errors
+
+
+def test_page_graph_names_clear_of_dots_lines_and_names(browser):
+    """The measured text, not only the layout's estimate, keeps clear."""
+    page, errors = _open(browser, EXAMPLE)
+    page.click("#view-graph")
+    found = page.evaluate(
+        """() => {
+      const r = (e) => e.getBoundingClientRect();
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const names = [...document.querySelectorAll('#viewport .flabel')].map(r);
+      const dots = [...document.querySelectorAll('#viewport .fdot, #viewport .root .pill')].map(r);
+      const bad = [];
+      names.forEach((a, i) => {
+        names.forEach((b, j) => { if (j > i && hit(a, b)) bad.push(['name', i, j]); });
+        dots.forEach((b, j) => { if (hit(a, b)) bad.push(['dot', i, j]); });
+      });
+      document.querySelectorAll('#viewport .edge').forEach((p, j) => {
+        const m = p.getScreenCTM(), len = p.getTotalLength();
+        for (let s = 0; s <= len; s += 2) {
+          const q = p.getPointAtLength(s), x = m.a * q.x + m.c * q.y + m.e, y = m.b * q.x + m.d * q.y + m.f;
+          names.forEach((a, i) => { if (x > a.left + 1 && x < a.right - 1 && y > a.top + 1 && y < a.bottom - 1) bad.push(['edge', i, j]); });
+        }
+      });
+      return { bad, names: names.length };
+    }"""
+    )
+    assert found["names"] == 9
+    assert found["bad"] == []
+    assert not errors
+
+
+def test_page_screenshot_exports_and_reopened_html(browser):
+    page, errors = _open(browser, PACKAGE_LOCK)
+    express = page.evaluate("window.__deps.index('express@4.21.1')")
+    page.click(f'[data-toggle="{express}"]')
+    page.click('button[data-kind="dev"]')
+    page.click("#ix-zin")
+    with page.expect_download() as shot:
+        page.click("#ix-shot")
+    assert shot.value.suggested_filename == "web-1-0-0-dependencies-view.png"
+    assert Path(shot.value.path()).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    with page.expect_download() as svg:
+        page.click("#ix-export summary")
+        page.click("#ix-svg")
+    text = Path(svg.value.path()).read_text(encoding="utf-8")
+    tree = ET.fromstring(text)
+    words = "".join(tree.itertext())
+    assert (
+        "express@4.21.1" in words and "jest" not in words and "debug@2.6.9" not in words
+    )
+    assert "var(--" not in text and "ix-ui" not in text
+    with page.expect_download() as png:
+        page.click("#ix-export summary")
+        page.click("#ix-png")
+    assert png.value.suggested_filename == "web-1-0-0-dependencies.png"
+    assert Path(png.value.path()).read_bytes()[:4] == b"\x89PNG"
+    with page.expect_download() as html:
+        page.click("#ix-export summary")
+        page.click("#ix-html")
+    saved = Path(html.value.path()).read_text(encoding="utf-8")
+    assert saved.count('id="ix-state"') == 1
+    theme = page.get_attribute("html", "data-theme")
+    # the saved page reopens with the same filters, folds, zoom and theme, still interactive
+    again = browser.new_page(viewport={"width": 1200, "height": 800})
+    again.on("pageerror", lambda e: errors.append(str(e)))
+    again.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    again.set_content(saved)
+    shown = again.evaluate("window.__deps.visible()")
+    assert "jest@29.7.0" not in shown and "debug@2.6.9" not in shown
+    assert "express@4.21.1" in shown
+    assert again.get_attribute('button[data-kind="dev"]', "aria-pressed") == "false"
+    assert not again.evaluate("window.__deps.ix.fitted")
+    assert again.get_attribute("html", "data-theme") == theme
+    again.click(f'[data-toggle="{express}"]')
+    assert "debug@2.6.9" in again.evaluate("window.__deps.visible()")
+    again.click("#ix-show summary")
+    again.click("#ix-showall")
+    assert "jest@29.7.0" in again.evaluate("window.__deps.visible()")
+    # the graph view is kept too
+    again.click("#view-graph")
+    reopened = again.evaluate("window.__deps.htmlExport()")
+    again.set_content(reopened)
+    assert again.get_attribute("#view-graph", "aria-pressed") == "true"
+    assert again.locator("#canvas .fdot").count() == 9
+    again.close()
+    assert not errors
+
+
+def test_embedded_page_hands_exports_to_the_host(browser):
+    html = DepsRenderer().render(TYPE, EXAMPLE, "html").content.decode()
+    host = browser.new_page(viewport={"width": 940, "height": 600})
+    errors: list[str] = []
+    host.on("pageerror", lambda e: errors.append(str(e)))
+    host.set_content(
+        "<!doctype html><body style='margin:0'><iframe id='f' sandbox='allow-scripts' "
+        "style='width:900px;height:560px;border:0'></iframe>"
+        "<script>window.got=[];addEventListener('message',e=>{window.got.push(e.data);"
+        "if(e.data.type==='uml-mcp/plugin-ready'){f.contentWindow.postMessage({type:'uml-mcp/plugin-bridge-ready'},'*');"
+        "['svg','png','html','view'].forEach(x=>f.contentWindow.postMessage({type:'uml-mcp/plugin-export',format:x},'*'));}});"
+        "document.getElementById('f').srcdoc="
+        + json.dumps(html).replace("</", "<\\/")
+        + ";</script></body>"
+    )
+    host.wait_for_function(
+        "window.got.filter(m => m.type === 'uml-mcp/plugin-download').length >= 4",
+        timeout=8000,
+    )
+    got = host.evaluate("window.got")
+    assert sum(m["type"] == "uml-mcp/plugin-ready" for m in got) == 1
+    files = {
+        m["filename"]: base64.b64decode(m["blob"])
+        for m in got
+        if m["type"] == "uml-mcp/plugin-download"
+    }
+    stem = "storefront-2-4-0-dependencies"
+    assert set(files) == {
+        f"{stem}.svg",
+        f"{stem}.png",
+        f"{stem}.html",
+        f"{stem}-view.png",
+    }
+    assert files[f"{stem}.svg"].startswith(b"<svg")
+    assert files[f"{stem}-view.png"].startswith(b"\x89PNG")
+    assert b"ix-state" in files[f"{stem}.html"]
+    assert not errors
+    host.close()

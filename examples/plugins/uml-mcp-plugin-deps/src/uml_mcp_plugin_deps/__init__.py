@@ -4,8 +4,8 @@ One diagram type, ``dependency_graph``. Paste a ``package.json``, ``package-lock
 (v2/v3), ``pyproject.toml``, ``requirements.txt`` or ``uv.lock``, or a JSON graph
 ``{root, nodes, edges}``; the file kind is detected. Renders ``svg`` (a layered tree with
 kind colours, licence badges and duplicate versions flagged) or ``html`` (a standalone,
-CSP-locked page with collapse, search, filters, a detail card, tree and force views and
-SVG/PNG/HTML export). Parsing uses the standard library only and never fetches anything.
+CSP-locked page with collapse, search, kind filters, hover details, a detail card, tree
+and graph views, and the shared zoom, Show, Screenshot and SVG/PNG/HTML export controls). Parsing uses the standard library only and never fetches anything.
 """
 
 from __future__ import annotations
@@ -44,7 +44,18 @@ class DepsRenderer:
                 template=TEMPLATE,
                 version="1.0.0",
                 source_schema="urn:uml-mcp:dependency-graph:1",
-                interaction_features=("zoom", "pan", "fit", "inspect", "trace"),
+                interaction_features=(
+                    "zoom",
+                    "pan",
+                    "fit",
+                    "hide",
+                    "collapse",
+                    "hover",
+                    "inspect",
+                    "trace",
+                    "screenshot",
+                    "export",
+                ),
                 security_profile="sandboxed",
                 renderer_capabilities_version=2,
             )

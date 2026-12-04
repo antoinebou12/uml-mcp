@@ -11,7 +11,7 @@ by default (`plugins.bundled`).
 
 | Type | Output | Opens as |
 | --- | --- | --- |
-| `dependency_graph` | `html`, `svg` | A layered tree from the project to its deepest dependency, with a force-graph view in the page |
+| `dependency_graph` | `html`, `svg` | A layered tree from the project to its deepest dependency, with a graph view (every edge) in the page |
 
 Parsing uses the Python standard library (`json`, `tomllib`) and never fetches anything: no
 registry lookups, no CDN. The page runs in the sandboxed plugin frame under a hash-based
@@ -72,7 +72,8 @@ saying what to send instead. Keep the source under the server's limit (`MCP_MAX_
   otherwise.
 - A licence badge sits at the right of the pill when the source knows it (lock files and the
   JSON graph).
-- A dashed amber outline and `×N` flag a package installed in several versions.
+- A dashed amber outline and `×N` (inside the pill, clear of the lines) flag a package
+  installed in several versions.
 - The header counts the packages, direct and transitive, and the legend counts each kind.
 
 ## The interactive page
@@ -81,13 +82,30 @@ saying what to send instead. Keep the source under the server's limit (`MCP_MAX_
 | --- | --- |
 | Collapse or expand a subtree | The `−`/`+` beside a package (with the number of hidden packages), or ← / → on a focused package; **Expand** and **Collapse** for all |
 | Search | Type in the box: matches are highlighted and their subtrees opened. **Enter** selects the first one. `/` focuses the box |
-| Hide dev, optional or peer dependencies | The kind buttons in the toolbar |
 | Details | Click a package: version, requested range, licence, registry, level, the path from the project, other versions, **Required by**, **Depends on**, and **Open documentation** |
 | Path | The selected package's path from the project is highlighted, the rest dimmed |
-| Views | **Tree** (layered) or **Graph** (force-directed, every edge) |
-| Zoom and pan | Wheel, drag, `+`/`−`, **Fit** |
+| Views | **Tree** (layered) or **Graph** (every edge; the project in the middle, each level on its own ring) |
 | Theme | ◐ switches light and dark; `auto` follows the system |
-| Export | **Export** → SVG image, PNG image, HTML page (the page as it is, theme included) |
+
+In the **Graph** view every name sits beside its dot where it touches no other name, dot or
+line. On very dense graphs a name with no free spot is left out; hover the dot to read it.
+
+### Interactions
+
+The zoom, hide, hover and export controls are the same on every uml-mcp interactive page
+(see [Interactive controls](interactivity.md)).
+
+| Control | What it does |
+| --- | --- |
+| `−` / `+`, wheel, pinch, keys `-` `+` | Zoom around the pointer or the centre; the readout shows the scale |
+| Drag | Pan the drawing (a click on a package still opens its card) |
+| **Fit**, key `0` | Fit the whole drawing beside the detail card |
+| **Reset** | Show every kind again, close the card and fit |
+| **Show ▾** | One toggle per kind (runtime, peer, optional, dev) and **Show all**; the kind buttons in the toolbar and the legend entries toggle the same kinds |
+| Hover a package | Its dependencies and dependents light up (also those the tree draws no line to), the rest fades; a tooltip shows the package, version, kind, licence and counts |
+| **Screenshot** | PNG of the current view, as zoomed and filtered |
+| **Export ▾** | **SVG** or **PNG** of the whole drawing with its theme; **HTML (interactive)**: this page, offline, reopening with the same view, kinds, collapsed packages, zoom and theme |
+| Esc | Close menus, the tooltip and the detail card |
 
 Pages open fitted to their frame. A tree too tall to read when fitted opens at a readable
 scale with the project in view; large graphs start with the third level and below collapsed.

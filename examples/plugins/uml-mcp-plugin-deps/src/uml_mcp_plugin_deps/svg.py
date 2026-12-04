@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from xml.sax.saxutils import escape
 
-from .layout import PILL_H, ROW, Tree, label
+from .layout import DUP_W, PILL_H, ROW, Tree, label
 
 #: theme -> colour tokens. Kind colours stay recognisable in both themes.
 PALETTES: dict[str, dict[str, str]] = {
@@ -252,6 +252,7 @@ def render(tree: Tree, theme: str) -> str:
         out.append(
             f'<text class="name" x="{tx}" y="{PILL_H / 2 + 4}">{escape(shown)}</text>'
         )
+        end = w  # the right end of the free room inside the pill
         if package.license:
             lic = (
                 package.license
@@ -259,14 +260,17 @@ def render(tree: Tree, theme: str) -> str:
                 else package.license[:11] + "…"
             )
             bw = 8 + len(lic) * 5.6
+            end = w - bw - 4
             out.append(
-                f'<rect class="badge" x="{w - bw - 4:.1f}" y="4" width="{bw:.1f}" '
+                f'<rect class="badge" x="{end:.1f}" y="4" width="{bw:.1f}" '
                 f'height="{PILL_H - 8}" rx="{(PILL_H - 8) / 2}"/>'
                 f'<text class="lic" x="{w - bw:.1f}" y="{PILL_H / 2 + 3.5}">{escape(lic)}</text>'
             )
         if pid in dup_ids:
+            # inside the pill (it was widened for it), never on the edges leaving it
             out.append(
-                f'<text class="dupmark" x="{w + 4:.1f}" y="{PILL_H / 2 + 4}">×{len(tree.duplicates[package.name.lower()])}</text>'
+                f'<text class="dupmark" x="{end - DUP_W + 3:.1f}" y="{PILL_H / 2 + 4}">'
+                f"×{len(tree.duplicates[package.name.lower()])}</text>"
             )
         out.append("</g>")
     out.append("</g></svg>")

@@ -10,7 +10,9 @@ from html import escape
 from importlib.resources import files
 from typing import Any
 
-from .layout import Tree, requested
+from mcp_core.plugins.interact import INTERACT_CSS, with_interact
+
+from .layout import Tree, graph_view, requested
 from .svg import (
     KIND_LABELS,
     PALETTES,
@@ -49,14 +51,7 @@ _PAGE_CSS = (
     "[data-kind=optional],[data-legend=optional]{--c:var(--optional)}"
     "[data-kind=peer],[data-legend=peer]{--c:var(--peer)}"
     ".found{color:var(--muted);font-size:12px;min-width:3.5em}"
-    ".zoom{min-width:40px;text-align:center;color:var(--muted);font-size:12px}"
-    ".menu{position:relative}"
-    "#export-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:5;display:grid;gap:2px;"
-    "padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:8px;"
-    "box-shadow:0 8px 24px rgba(0,0,0,.2)}"
-    "#export-menu[hidden]{display:none}#export-menu button{border:0;text-align:left}"
-    "main{flex:1;min-height:0;position:relative;overflow:hidden;cursor:grab;touch-action:none}"
-    "main.panning{cursor:grabbing}"
+    "main{flex:1;min-height:0;position:relative;overflow:hidden}"
     "#canvas{display:block;width:100%;height:100%;user-select:none;-webkit-user-select:none}"
     "[data-i]{cursor:pointer}[data-toggle]{cursor:pointer}"
     ".notice{position:absolute;left:10px;top:8px;right:10px;padding:4px 10px;border-radius:7px;"
@@ -65,6 +60,7 @@ _PAGE_CSS = (
     ".legend{position:absolute;left:10px;bottom:8px;display:flex;flex-wrap:wrap;gap:4px 12px;"
     "padding:4px 10px;border-radius:7px;font-size:11.5px;color:var(--muted);background:var(--panel);"
     "border:1px solid var(--line);pointer-events:none;max-width:calc(100% - 20px)}"
+    ".legend [data-legend]{pointer-events:auto}"
     ".legend span::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;"
     "margin-right:5px;background:var(--c)}"
     ".legend .dupkey::before{background:none;border:2px dashed var(--dup);width:12px;height:6px;border-radius:4px}"
@@ -96,13 +92,15 @@ _PAGE_CSS = (
     ':root[data-embedded="1"] header{padding:5px 8px}'
     "@media (max-width:720px){#card{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:55%}"
     "input{width:110px}.legend{display:none}header{gap:4px 8px}button{padding:2px 7px}"
-    ".zoom,#zin,#zout{display:none}}"
+    "#ix-zoomval{display:none}}"
 )
 
 
 @cache
 def _script() -> str:
-    return (files(__package__) / "assets" / "page.js").read_text(encoding="utf-8")
+    # the shared helper runs first: it keeps the page as served for the HTML export
+    page_js = (files(__package__) / "assets" / "page.js").read_text(encoding="utf-8")
+    return with_interact(page_js)
 
 
 def _hash(text: str) -> str:
@@ -125,18 +123,27 @@ def _style() -> str:
         f":root[data-theme=auto]{{{theme_vars('light')}}}"
         f"@media (prefers-color-scheme:dark){{:root[data-theme=auto]{{{theme_vars('dark')}}}}}"
     )
-    return _PAGE_CSS + auto + themes + RULES
+    return _PAGE_CSS + auto + themes + RULES + INTERACT_CSS
 
 
 def page_data(tree: Tree) -> dict[str, Any]:
     graph = tree.graph
     index = {pid: n for n, pid in enumerate(tree.order)}
+    gv = graph_view(tree)
     nodes = []
     for pid in tree.order:
         p = graph.packages[pid]
         owner = tree.parent[pid]
+        gx, gy = gv.pos[pid]
+        placed: dict[str, Any] = {"gx": gx, "gy": gy, "gr": gv.radius[pid]}
+        if owner is None:
+            placed["gw"] = round(gv.root_box[2] - gv.root_box[0], 1)
+        if pid in gv.labels:
+            lx, ly, anchor, _ = gv.labels[pid]
+            placed |= {"lx": lx, "ly": ly, "la": anchor}
         nodes.append(
             {
+                **placed,
                 "id": pid,
                 "name": p.name,
                 "version": p.version,
@@ -181,8 +188,11 @@ def page(tree: Tree) -> str:
         for k in kinds_present
         if k != "runtime"
     )
+    # data-ix-cat keeps each kind in the Show menu while its packages are hidden
     legend = "".join(
-        f'<span data-legend="{k}">{k} {c[k]}</span>' for k in kinds_present
+        f'<span data-legend="{k}" data-ix-cat="{k}" title="Show or hide {k} dependencies">'
+        f"{k} {c[k]}</span>"
+        for k in kinds_present
     )
     if tree.duplicates:
         legend += '<span class="dupkey">several versions</span>'
@@ -206,17 +216,9 @@ def page(tree: Tree) -> str:
         f'<span class="grp">{toggles}</span>'
         '<span class="grp" data-tree><button id="expand" type="button" title="Expand every package">Expand</button>'
         '<button id="collapse" type="button" title="Show direct dependencies only">Collapse</button></span>'
-        '<span class="grp"><button id="zout" type="button" aria-label="Zoom out">−</button>'
-        '<span id="zoomval" class="zoom">100%</span>'
-        '<button id="zin" type="button" aria-label="Zoom in">+</button>'
-        '<button id="fit" type="button">Fit</button>'
-        '<button id="theme" type="button" aria-label="Switch theme">◐</button></span>'
-        '<span class="menu"><button id="export" type="button" aria-haspopup="true" aria-expanded="false">Export</button>'
-        '<span id="export-menu" role="menu" hidden>'
-        '<button id="save-svg" type="button" role="menuitem">SVG image</button>'
-        '<button id="save-png" type="button" role="menuitem">PNG image</button>'
-        '<button id="save-html" type="button" role="menuitem">HTML page</button>'
-        "</span></span></div></header>"
+        '<button id="theme" type="button" aria-label="Switch theme">◐</button>'
+        # the shared controls (zoom, Fit, Reset, Show, Screenshot, Export) are added here
+        "</div></header>"
         '<main><svg id="canvas" class="deps-svg" role="application" aria-label="Dependency graph">'
         '<g id="viewport"></g></svg>'
         + (
