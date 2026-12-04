@@ -1,4 +1,4 @@
-"""Guided management CLI (Typer + tqdm): ``uml-mcp setup | admin | plugins | kroki``.
+"""Guided management CLI (Typer + tqdm): ``uml-mcp setup | admin | plugins | kroki | tools``.
 
 ``config``, ``lint`` and ``client`` keep their argparse implementation in
 :mod:`mcp_core.core.commands`; ``uml-mcp`` dispatches here for the commands
@@ -20,7 +20,7 @@ from tqdm import tqdm
 from ..core.features import FEATURES, PROFILES, build_config, default_features
 from ..core.settings_file import write_config_file
 
-TYPER_COMMANDS = ("setup", "admin", "plugins", "kroki")
+TYPER_COMMANDS = ("setup", "admin", "plugins", "kroki", "tools")
 CLIENTS = ("vscode", "cursor", "claude-desktop", "claude-code")
 
 app = typer.Typer(
@@ -397,6 +397,50 @@ def kroki_logs(tail: Annotated[int, typer.Option()] = 100) -> None:
     except stack.StackError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from exc
+
+
+tools_app = typer.Typer(
+    help="Inspect the tool surface (fingerprints for drift detection).",
+    no_args_is_help=True,
+    rich_markup_mode=None,
+)
+app.add_typer(tools_app, name="tools")
+
+
+@tools_app.command("fingerprint")
+def tools_fingerprint(
+    check: Annotated[
+        Path | None,
+        typer.Option(help="Saved manifest: exit 1 if any tool schema drifted."),
+    ] = None,
+    write: Annotated[
+        Path | None, typer.Option(help="Save the live manifest to this file.")
+    ] = None,
+) -> None:
+    """SHA-256 of every tool's key and input schema (FastMCP fingerprint recipe)."""
+    import asyncio
+    import json
+
+    from ..core.server import create_mcp_server
+    from ..tools.fingerprint import diff_manifests, manifest_digest, tool_manifest
+
+    live = asyncio.run(tool_manifest(create_mcp_server()))
+    document = {"digest": manifest_digest(live), "tools": live}
+    text = json.dumps(document, indent=2) + "\n"
+    if write is not None:
+        write.write_text(text, encoding="utf-8", newline="\n")
+        typer.echo(f"Wrote {len(live)} tool fingerprints to {write}.")
+    if check is not None:
+        saved = json.loads(check.read_text(encoding="utf-8")).get("tools", {})
+        drift = diff_manifests(saved, live)
+        for line in drift:
+            typer.echo(line)
+        if drift:
+            typer.echo(f"Tool schemas drifted from {check}.", err=True)
+            raise typer.Exit(1)
+        typer.echo(f"{len(live)} tools match {check}.")
+    if write is None and check is None:
+        typer.echo(text, nl=False)
 
 
 def main(argv: list[str]) -> int:

@@ -212,6 +212,16 @@ class ToolsConfig(_Model):
     disabled: list[str] = _f(
         description="Tools removed from the server.", default_factory=list
     )
+    discovery: Literal["standard", "search", "code"] = _f(
+        "standard",
+        "How clients find tools: `standard` lists every tool; `search` lists the "
+        "pinned tools plus `search_tools`/`call_tool`; `code` exposes FastMCP Code "
+        "Mode (`search`, `get_schema`, `execute`; needs uml-mcp[code-mode]).",
+    )
+    pinned: list[str] = _f(
+        description="Tools still listed directly in `search` mode.",
+        default_factory=lambda: ["generate_uml_image"],
+    )
 
 
 class PluginsConfig(_Model):

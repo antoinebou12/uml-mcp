@@ -12,6 +12,7 @@ Tools, resources, prompts, and Python modules exposed by UML-MCP. Use the table 
 | [MCP tools](../api/tools.md) | `generate_uml`, `validate_uml`, `list_diagram_types`, `generate_uml_batch`. Parameters, returns, examples, fallback behavior. |
 | [MCP resources](resources.md) | Full `uml://` URI catalog on one page: core discovery URIs plus Mermaid- and BPMN-focused resources (see the page for names and payloads). |
 | [MCP prompts](prompts.md) | Registered named prompts for plan-then-generate, Mermaid sequence/Gantt, BPMN, C4, WireViz, class-to-Mermaid, and more. |
+| [Tool discovery and fingerprints](tool-discovery.md) | `tools.discovery`: standard listing, FastMCP tool search or Code Mode; `uml-mcp tools fingerprint` for schema drift. |
 | [Python API](python/index.md) | Auto-generated reference for `mcp_core` and `tools.kroki` modules (mkdocstrings). |
 | [Configuration](../configuration.md) | Environment variables, MCP client config, fallback knobs, server card, Vercel options. |
 

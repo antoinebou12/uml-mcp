@@ -104,6 +104,7 @@ nav:
       - MCP tools: api/tools.md
       - MCP resources: reference/resources.md
       - MCP prompts: reference/prompts.md
+      - Tool discovery and fingerprints: reference/tool-discovery.md
       - Python API:
           - reference/python/index.md
           - mcp_core.tools: reference/python/tools.md

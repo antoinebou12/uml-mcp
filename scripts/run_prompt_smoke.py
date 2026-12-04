@@ -11,11 +11,15 @@ without a chat model:
     uv run python server.py --transport http --port 8766          # another terminal
     uv run python scripts/run_prompt_smoke.py --url http://127.0.0.1:8766/mcp
     uv run python scripts/run_prompt_smoke.py --prompt design      # in-process server
+    uv run python scripts/run_prompt_smoke.py --discovery code     # through Code Mode
 
 The calls are the prompts' own, in their order and batches. Each stage is checked from
 the bytes: SVG items must parse and show their sources' labels where the prompt names
 them, PNGs must decode, HTML items must succeed, and the invalid sources must return the
-documented diagnostics. What a chat client judges by eye (colours, the viewer) is out
+documented diagnostics. ``--discovery search`` routes every call that is not listed
+through ``call_tool`` and ``--discovery code`` through Code Mode's ``execute``, as an
+agent would on a server with ``tools.discovery`` set; ``tools/list`` must then show
+only that mode's tools. What a chat client judges by eye (colours, the viewer) is out
 of scope. Prints one line per call and each prompt's verdict line
 (``ALL_PLUGIN_SMOKE_TEST`` / ``DIAGRAM_DESIGN_SMOKE_TEST``); exits 0 only when every
 verdict is PASS.
@@ -31,7 +35,7 @@ import re
 import sys
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -75,6 +79,46 @@ def _png(result: Any) -> bytes | None:
             return base64.b64decode(block.data)
     data = _structured(result).get("content_base64")
     return base64.b64decode(data) if data else None
+
+
+class RoutedClient:
+    """Calls tools the way an agent must under a ``tools.discovery`` mode."""
+
+    LISTED: ClassVar[dict[str, set[str]]] = {
+        "search": {"search_tools", "call_tool"},
+        "code": {"search", "get_schema", "execute"},
+    }
+
+    def __init__(self, client: Any, mode: str) -> None:
+        self.client = client
+        self.mode = mode
+        self.listed: set[str] = set()
+
+    async def check_listing(self) -> list[str]:
+        """Problems with ``tools/list`` for this mode (empty when it is right)."""
+        names = {t.name for t in await self.client.list_tools()}
+        self.listed = names
+        if self.mode == "standard":
+            return [] if "generate_uml" in names else ["generate_uml is not listed"]
+        expected = self.LISTED[self.mode]
+        problems = [f"{name} is not listed" for name in sorted(expected - names)]
+        if self.mode == "code" and names != expected:
+            problems.append(f"extra tools listed: {sorted(names - expected)}")
+        if "generate_uml_batch" in names:
+            problems.append("generate_uml_batch should sit behind discovery")
+        return problems
+
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
+        if self.mode == "standard" or name in self.listed:
+            return await self.client.call_tool(name, arguments)
+        if self.mode == "search":
+            return await self.client.call_tool(
+                "call_tool", {"name": name, "arguments": arguments}
+            )
+        import json
+
+        code = f"return await call_tool({json.dumps(name)}, {json.dumps(arguments)})"
+        return await self.client.call_tool("execute", {"code": code})
 
 
 class Plan:
@@ -319,7 +363,9 @@ async def run_design(client: Any) -> Plan:
     return plan
 
 
-async def main_async(url: str | None, prompts: list[str]) -> list[Plan]:
+async def main_async(
+    url: str | None, prompts: list[str], discovery: str = "standard"
+) -> list[Plan]:
     from fastmcp import Client
 
     if url:
@@ -327,15 +373,21 @@ async def main_async(url: str | None, prompts: list[str]) -> list[Plan]:
     else:
         os.environ.setdefault("USE_REAL_FASTMCP", "1")
         os.environ.setdefault("MOCK_FASTMCP", "0")
+        if discovery != "standard":
+            os.environ["MCP_TOOL_DISCOVERY"] = discovery
         from mcp_core.core.server import get_mcp_server
 
         client = Client(get_mcp_server())
     plans = []
     async with client:
+        routed = RoutedClient(client, discovery)
+        listing = Plan(f"TOOL_DISCOVERY_{discovery.upper()}")
+        listing.record("tools/list", await routed.check_listing(), discovery)
+        plans.append(listing)
         for prompt in prompts:
             print(f"== {prompt}")
             plans.append(
-                await (run_plugins if prompt == "plugins" else run_design)(client)
+                await (run_plugins if prompt == "plugins" else run_design)(routed)
             )
     return plans
 
@@ -349,9 +401,15 @@ def main(argv: list[str] | None = None) -> int:
         default="all",
         help="which prompt",
     )
+    parser.add_argument(
+        "--discovery",
+        choices=("standard", "search", "code"),
+        default="standard",
+        help="call tools as tools.discovery requires (in-process server: sets it)",
+    )
     args = parser.parse_args(argv)
     prompts = ["plugins", "design"] if args.prompt == "all" else [args.prompt]
-    plans = asyncio.run(main_async(args.url, prompts))
+    plans = asyncio.run(main_async(args.url, prompts, args.discovery))
     for plan in plans:
         print(plan.verdict())
     return 0 if all(not p.failures for p in plans) else 1

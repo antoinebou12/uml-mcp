@@ -47,6 +47,10 @@ otel = [
 tasks = [
     "fastmcp-tasks>=4.1.4,<5",
 ]
+# FastMCP Code Mode (`tools.discovery: code`): pip install "uml-mcp[code-mode]"
+code-mode = [
+    "fastmcp-slim[code-mode]==4.2.6",
+]
 
 [project.entry-points."uml_mcp.renderers"]
 architecture = "mcp_core.plugins.architecture:ArchitectureRenderer"
@@ -158,6 +162,7 @@ exclude_lines = [
 [dependency-groups]
 dev = [
     "fastmcp-tasks>=4.1.4,<5",
+    "fastmcp-slim[code-mode]==4.2.6",
     "tomli>=2.4.1,<3",
     "pre-commit>=4.6.0",
     "pytest>=9.1.1,<10",

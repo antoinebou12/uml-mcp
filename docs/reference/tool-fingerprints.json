@@ -1,0 +1,12 @@
+{
+  "digest": "ef84dfdedd4e88ff9e4f056ff8f49e8a9193e5f863883a529a95de3d5b7d89a7",
+  "tools": {
+    "download_diagram": "f4ec639d554bdff9b6e3700c3737fdf91ec1a7dde3e572f0a3fb191af879cec8",
+    "generate_uml": "a2402d03288cbe5d17f635f7f6941428a9291061ca752989724c24f4d5695b9a",
+    "generate_uml_batch": "b824327691dae485a160bdd63f934bc03abedcfc6cafeae52e09ff9aafc422d3",
+    "generate_uml_image": "24dff7e10266e574d7afa277757d12d9ee6ff060ca47d063dc6a0c7f7ca4578e",
+    "list_diagram_types": "21963170d66ee48e0fd30724eebed751ae3c50f5fcc8939289eb2e3b1e9bc0e8",
+    "rerender_diagram": "6f468414efca5b72aa61ac32503dbf9f239383653e372c10d3ddc722bbbff1f6",
+    "validate_uml": "0b3af2222f3686f2378e00e10ab4f485b793af05c6094acefcc20329ee82e4f9"
+  }
+}

@@ -150,12 +150,15 @@ def create_mcp_server():
     logger.info("Creating MCP server: %s", MCP_SETTINGS.server_name)
     from mcp.types import Icon
 
+    from ..tools.discovery import INSTRUCTIONS, effective_mode, install_discovery
     from .agent_discovery import DOCUMENTATION_SITE_URL, PUBLIC_DEPLOYMENT_URL
+    from .settings_file import get_app_config
 
+    discovery = effective_mode(get_app_config().tools)
     server = FastMCP(
         MCP_SETTINGS.server_name,
         version=MCP_SETTINGS.version,  # else initialize reports FastMCP's own version
-        instructions=SERVER_INSTRUCTIONS,
+        instructions=SERVER_INSTRUCTIONS + INSTRUCTIONS[discovery],
         website_url=DOCUMENTATION_SITE_URL,
         icons=[
             Icon(
@@ -178,7 +181,6 @@ def create_mcp_server():
 
     load_plugins()  # before registration: plugin tools/diagram types join the catalog
     from ..tools.background import install_tasks
-    from .settings_file import get_app_config
 
     install_tasks(server, get_app_config().tasks)
     tool_names = register_diagram_tools(server)
@@ -189,6 +191,7 @@ def create_mcp_server():
     )
     prompt_names = register_diagram_prompts(server)
     install_schema_compat(server)
+    install_discovery(server, get_app_config().tools, tool_names)
 
     MCP_SETTINGS.tools = tool_names
     MCP_SETTINGS.prompts = prompt_names

@@ -9,6 +9,15 @@ No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
 
 ### Added
 
+- `tools.discovery` (`MCP_TOOL_DISCOVERY`): `search` lists only `tools.pinned` plus
+  FastMCP's BM25 `search_tools`/`call_tool` (about 4,300 instead of 19,000 characters at
+  connect); `code` turns on FastMCP Code Mode (`search`, `get_schema`, `execute` in the Monty
+  sandbox, `uml-mcp[code-mode]`), so one `execute` can validate and render several diagrams.
+  `uml-mcp lint` adds CFG011/CFG012, and `scripts/run_prompt_smoke.py --discovery` replays
+  both smoke prompts through each mode.
+- `uml-mcp tools fingerprint [--check FILE | --write FILE]`: SHA-256 per tool of its key and
+  input schema, published for the default configuration in
+  `docs/reference/tool-fingerprints.json` and checked by the test suite.
 - Diagram Design plugin (`diagram-design`, bundled and on by default): the 54 editorial visual
   types of [diagram-design](https://github.com/cathrynlavery/diagram-design) by Cathryn Lavery
   (MIT), each its own `design_*` diagram type. The agent draws one SVG from the type's skill,
