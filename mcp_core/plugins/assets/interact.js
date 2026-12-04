@@ -188,7 +188,7 @@ var UmlInteract = (function () {
     var hiddenCats = new Set(), collapsed = new Set(), off = new Set();
     var nodes = new Map(), groups = new Map(), groupParents = new Map(), edges = [], cats = [];
     var foldButtons = new Map(), legendButtons = [], groupButtons = new Map();
-    var hoverItem = null, panning = false;
+    var hoverItem = null, panning = false, hoverPaused = false;
     var api = {};
 
     function content() { return o.content ? o.content() : (stage && (stage.querySelector('svg') || stage.firstElementChild)); }
@@ -204,6 +204,7 @@ var UmlInteract = (function () {
     var readout = null;
     function showZoom(scale) { if (readout) readout.textContent = Math.round(scale * 100) + '%'; }
     function render() {
+      if (foldK !== k) { foldK = k; if (foldButtons.size) placeFolds(); }
       if (mode === 'css' && stage) stage.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + k + ')';
       else if (mode === 'apply') o.transform(k, x, y);
       showZoom(k);
@@ -213,10 +214,12 @@ var UmlInteract = (function () {
       if (engine) { engine.fit(); fitted = true; return; }
       var b = box(), s = size(), inset = o.inset ? o.inset() : 0, pad = o.padding == null ? 16 : o.padding;
       var w = Math.max(120, b.w - inset - 2 * pad), h = Math.max(120, b.h - 2 * pad);
-      fitK = Math.min(w / s[0], h / s[1], o.maxFit || 1.6);
+      var byWidth = o.fitMode === 'width';
+      fitK = Math.min(w / s[0], byWidth ? Infinity : h / s[1], o.maxFit || 1.6);
       k = fitK;
       x = pad + (w - s[0] * k) / 2;
-      y = pad + (h - s[1] * k) / 2;
+      // a tall drawing fitted to its width starts at the top; the reader scrolls down by panning
+      y = byWidth && s[1] * k > h ? pad : pad + (h - s[1] * k) / 2;
       fitted = true;
       render();
     }
@@ -411,8 +414,7 @@ var UmlInteract = (function () {
           var bb;
           try { bb = el.getBBox(); } catch (err) { return; }
           if (!bb || !bb.width) return;
-          fold = svgEl('g', { 'class': 'ix-fold ix-ui', role: 'button', tabindex: '0',
-            transform: 'translate(' + (bb.x + bb.width - 30) + ',' + (bb.y + 6) + ')' });
+          fold = svgEl('g', { 'class': 'ix-fold ix-ui', role: 'button', tabindex: '0' });
           fold.appendChild(svgEl('rect', { width: 24, height: 18, rx: 5 }));
           var t = svgEl('text', { x: 12, y: 13, 'text-anchor': 'middle' });
           fold.appendChild(t);
@@ -430,7 +432,32 @@ var UmlInteract = (function () {
         fold.addEventListener('click', act);
         fold.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
         fold.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') act(e); });
+        fold._ixGroup = el;
         foldButtons.set(gid, fold);
+      });
+      placeFolds();
+    }
+    // An SVG fold sits at its group's top-right corner, or where o.foldAt(el, bbox, gid, scale) says
+    // ({x, y}: the button's top-left in the group's units). In css and transform modes it
+    // grows as the drawing zooms out, so it stays a usable size on screen.
+    var foldK = 1;
+    function foldScale() {
+      if (typeof o.foldScale === 'function') return o.foldScale();
+      if (o.foldScale === false || engine) return 1;
+      return Math.min(o.maxFoldScale || 3, Math.max(1, 1 / foldK));
+    }
+    function placeFolds() {
+      var sc = foldScale();
+      foldButtons.forEach(function (fold, gid) {
+        if (!(fold instanceof SVGElement)) return;
+        var el = fold._ixGroup, bb, at = null;
+        fold.style.setProperty('display', 'none');
+        try { bb = el.getBBox(); } catch (err) { bb = null; }
+        fold.style.removeProperty('display');
+        if (!bb) return;
+        if (o.foldAt) at = o.foldAt(el, bb, gid, sc);
+        if (!at) at = { x: bb.x + bb.width - 6 - 24 * sc, y: bb.y + 6 * sc };
+        fold.setAttribute('transform', 'translate(' + (+at.x).toFixed(2) + ',' + (+at.y).toFixed(2) + ')' + (sc !== 1 ? ' scale(' + sc.toFixed(3) + ')' : ''));
       });
     }
     function updateFold(fold, gid) {
@@ -529,14 +556,27 @@ var UmlInteract = (function () {
       tip.style.left = left + 'px';
       tip.style.top = top + 'px';
     }
+    // listened for on the document, so setScope() can move hover to another drawing
     if (o.hover !== false) {
-      scope.addEventListener('pointermove', function (e) {
-        if (panning || pointers.size > 1 || e.pointerType === 'touch') return;
+      doc.addEventListener('pointermove', function (e) {
+        if (hoverPaused || panning || pointers.size > 1 || e.pointerType === 'touch') return;
         var el = e.target.closest && e.target.closest(ITEM);
         if (el && el.closest('.ix-ui')) el = null;
         if (el && scope.contains(el)) setHover(el, e); else clearHover();
       });
-      scope.addEventListener('pointerleave', clearHover);
+      doc.addEventListener('pointerout', function (e) { if (!e.relatedTarget) clearHover(); });
+    }
+    // while the page drags something (a node, a slider) the tooltip would only get in the way
+    function pauseHover(on) { hoverPaused = !!on; if (on) clearHover(); }
+    // pages with several drawings (one per view) point the helper at the one on screen
+    function setScope(el) {
+      if (!el || el === scope) return;
+      clearHover();
+      scope.querySelectorAll('.ix-hidden,.ix-collapsed').forEach(function (n) { n.classList.remove('ix-hidden', 'ix-collapsed'); });
+      foldButtons.forEach(function (f) { f.remove(); });
+      foldButtons = new Map();
+      scope = el;
+      refresh();
     }
 
     // ---------------------------------------------------------------- exports
@@ -749,7 +789,7 @@ var UmlInteract = (function () {
     });
 
     // ---------------------------------------------------------------- go
-    api = { main: main, scope: scope, refresh: refresh, apply: apply, fit: fit, reset: reset, zoomBy: zoomBy, panBy: panBy,
+    api = { main: main, get scope() { return scope; }, setScope: setScope, pauseHover: pauseHover, placeFolds: placeFolds, refresh: refresh, apply: apply, fit: fit, reset: reset, zoomBy: zoomBy, panBy: panBy,
       view: view, setView: setView, showZoom: showZoom, toggleCat: toggleCat, setCat: setCat, toggleGroup: toggleGroup,
       setCollapsed: setCollapsed, setHidden: setHidden, showAll: showAll, bindLegend: bindLegend, state: state,
       restore: restore, svgText: fullSvgText, viewSvgText: viewSvgText, htmlText: htmlText, pngBlob: pngBlob,

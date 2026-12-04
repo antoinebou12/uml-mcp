@@ -77,6 +77,10 @@ var ix = UmlInteract.create({
 | `transform(k, x, y)` | drive your own transform instead, for example a `<g transform>` |
 | `engine` | keep an existing engine (d3.zoom, a canvas, a time scale): `{zoomBy, fit, reset, scale, saveView, loadView}` |
 | `content()`, `size()` | the drawing element and its size when the stage holds more than one SVG |
+| `scope` | the element whose markup hide, collapse and hover read (default: `main`); switch it with `setScope(el)` when a page shows one of several drawings |
+| `fitMode: 'width'` | Fit fills the width and starts a tall drawing at its top |
+| `foldAt(el, bbox, id, scale)` | where a group's ± button goes, `{x, y}` in the group's units (default: its top-right corner) |
+| `foldScale`, `maxFoldScale` | how the ± button grows when zoomed out (default: up to 3×; `false` keeps it fixed) |
 | `inset()` | pixels to keep free on the right while a side panel is open |
 | `svgText()`, `viewSvgText()`, `screenshot(done)`, `htmlText(state)` | replace a built-in export |
 | `describe(el)` | tooltip content `{title, lines}` |
@@ -86,5 +90,6 @@ var ix = UmlInteract.create({
 
 The returned object has `refresh()` (re-read the markup after a re-render), `fit()`,
 `zoomBy(f)`, `toggleCat(key)`, `toggleGroup(id)`, `showAll()`, `bindLegend(el, key)`,
-`svgText()`, `htmlText()`, `exportAs(format)` and `state()`. `tests/test_plugin_interact.py`
+`svgText()`, `htmlText()`, `exportAs(format)`, `state()`, `setScope(el)`,
+`placeFolds()` (after the groups move) and `pauseHover(on)` (while dragging). `tests/test_plugin_interact.py`
 exercises all of it on a small page and on the `architecture` page.

@@ -479,6 +479,13 @@
   var ix = UmlInteract.create({
     main: main,
     stage: stage,
+    // a region's states reach its top-right corner: its fold sits after the region's name
+    foldAt: function (el) {
+      var name = el.classList.contains('sc-region') && el.querySelector('.sc-rname'), bb;
+      if (!name) return null;
+      try { bb = name.getBBox(); } catch (err) { return null; }
+      return { x: bb.x + bb.width + 6, y: bb.y - 1 };
+    },
     toolbar: document.querySelector('header .toolbar'),
     name: M.title || 'state-machine',
     cats: cats,
@@ -501,12 +508,6 @@
       }
       label();
     },
-  });
-  // a region's states reach its top-right corner: its fold sits after the region's name
-  svg.querySelectorAll('.sc-region > .ix-fold').forEach(function (fold) {
-    var name = fold.parentNode.querySelector('.sc-rname'), bb;
-    try { bb = name.getBBox(); } catch (err) { return; }
-    fold.setAttribute('transform', 'translate(' + (bb.x + bb.width + 6) + ',' + (bb.y - 1) + ') scale(.8)');
   });
   label();
   function refit() { if (ix && ix.fitted) ix.fit(); }

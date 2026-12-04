@@ -85,7 +85,6 @@ TOOLBAR_CSS = (
     "header .ix-pop button{padding:4px 9px}"
     ".ix-zoom{font:12px ui-monospace,Menlo,Consolas,monospace;color:var(--soft)}"
     ".ix-tip .ix-sub{color:var(--soft)}"
-    "body.ix-drag .ix-tip{display:none!important}"
     ".d3d .legend [data-legend]{cursor:pointer}"
     ".d3d .legend [aria-pressed=false]{opacity:.4}"
     ".d3d .ix-collapsed>.group-box{fill-opacity:.02}"

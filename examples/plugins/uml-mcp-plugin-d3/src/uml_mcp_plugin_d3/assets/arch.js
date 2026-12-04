@@ -71,13 +71,12 @@
   }
 
   // the helper's collapse button stays in each container's top-right corner
-  function placeFolds() {
-    Object.keys(groupEls).forEach(function (id) {
-      var box = groupEls[id].select('rect.group-box');
-      groupEls[id].select('g.ix-fold').attr('transform',
-        'translate(' + (+box.attr('x') + +box.attr('width') - 30) + ',' + (+box.attr('y') + 6) + ')');
-    });
+  // (the helper places it through foldAt, here re-placed after a box resizes)
+  function foldAt(el) {
+    var box = el.querySelector('rect.group-box');
+    return box ? { x: +box.getAttribute('x') + +box.getAttribute('width') - 30, y: +box.getAttribute('y') + 6 } : null;
   }
+  function placeFolds() { viewer.placeFolds(); }
 
   // ----------------------------------------------------------------- edges
   function boxRects() {
@@ -328,6 +327,7 @@
   }
 
   var viewer = UmlViewer.init({
+    foldAt: foldAt,
     maxFit: 1.5,  // fitting never blows a small diagram up past 150%
     svg: svg, vp: vp, extent: [0.2, 6], title: data.title, name: 'diagram',
     // the spec as it is now: moved boxes and the arrows routed around them
@@ -430,6 +430,5 @@
     .on('mouseleave', function () { highlight(selectedIds()); });
 
   viewer.start();  // fit to the frame, then the helper's controls and any saved state
-  placeFolds();
   document.body.setAttribute('data-ready', 'architecture');
 })();

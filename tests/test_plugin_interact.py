@@ -335,3 +335,113 @@ def test_hiding_a_group_category_hides_nested_groups_and_members():
         assert not _hidden(page, '[data-ix-node="b"]')
         assert not errors, errors
         browser.close()
+
+
+def _options_page(options: str, drawings: str | None = None) -> str:
+    one = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 1600" width="400" height="1600">'
+        f'<g{ix_attrs(group="g", label="G")}><rect class="box" x="0" y="0" width="300" height="200"/>'
+        '<text class="name" x="10" y="20">G</text></g>'
+        f'<g{ix_attrs(node="a", in_="g", label="A")}><rect x="40" y="60" width="60" height="40"/></g>'
+        f'<g{ix_attrs(node="b", label="B")}><rect x="320" y="1500" width="60" height="40"/></g>'
+        f'<g{ix_attrs(from_="a", to="b")}><path d="M100 80 L320 1520" stroke="#000"/></g></svg>'
+    )
+    return (
+        "<!doctype html><html><head><style>html,body{height:100%;margin:0}"
+        "main{position:relative;height:100%;overflow:hidden}#stage{position:absolute;left:0;top:0;"
+        f"transform-origin:0 0}}{INTERACT_CSS}</style></head><body><main><div id='stage'>"
+        f"{drawings or one}</div></main><script>"
+        + with_interact(
+            "window.ix = UmlInteract.create({stage: document.getElementById('stage'), "
+            + options
+            + "});"
+        )
+        + "</script></body></html>"
+    )
+
+
+def _fold_transform(page) -> str:
+    return page.get_attribute(".ix-fold", "transform") or ""
+
+
+def _fold_x(transform: str) -> float:
+    found = re.search(r"translate\(([\d.]+)", transform)
+    assert found, transform
+    return float(found.group(1))
+
+
+def test_fold_hook_places_buttons_and_they_grow_when_zoomed_out():
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(
+            pw,
+            _options_page(
+                "foldAt: function (el, bb) { var n = el.querySelector('.name').getBBox();"
+                " return {x: n.x + n.width + 6, y: n.y}; }, maxFit: 1"
+            ),
+            1000,
+            700,
+        )
+        transform = _fold_transform(page)
+        # fitted height-wise, the 1600-unit drawing is zoomed out: the button grows
+        assert "scale(" in transform
+        x = _fold_x(transform)
+        assert 15 < x < 40  # after the group's name, not at the top-right corner
+        page.evaluate("ix.setView({k: 1, x: 0, y: 0})")
+        assert "scale(" not in _fold_transform(page)
+        # a page that resizes a group asks for the buttons to be placed again
+        page.evaluate(
+            "document.querySelector('.name').setAttribute('x', '100'); ix.placeFolds()"
+        )
+        x2 = _fold_x(_fold_transform(page))
+        assert x2 > x + 50
+        assert not errors, errors
+        browser.close()
+
+
+def test_fit_by_width_starts_a_tall_drawing_at_the_top():
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(
+            pw, _options_page("fitMode: 'width', maxFit: 4"), 800, 500
+        )
+        view = page.evaluate("ix.view()")
+        assert view["k"] == pytest.approx((800 - 32) / 400, rel=0.01)
+        assert view["y"] == pytest.approx(16)
+        assert not errors, errors
+        browser.close()
+
+
+def test_set_scope_moves_hide_hover_and_folds_to_another_drawing():
+    two = (
+        '<svg id="v1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="300" height="200">'
+        f'<g{ix_attrs(node="x", cat="k1", label="X")}><rect x="10" y="10" width="80" height="40"/></g></svg>'
+        '<svg id="v2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="300" height="200">'
+        f'<g{ix_attrs(group="grp", label="Grp")}><rect x="0" y="0" width="200" height="150"/></g>'
+        f'<g{ix_attrs(node="y", cat="k2", in_="grp", label="Y")}><rect x="20" y="60" width="80" height="40"/></g></svg>'
+    )
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(
+            pw,
+            _options_page(
+                "content: function () { return document.getElementById('v1'); },"
+                " scope: document.getElementById('v1')",
+                two,
+            ),
+        )
+        assert page.evaluate("ix.cats.map(c => c.key)") == ["k1"]
+        page.evaluate("ix.toggleCat('k1')")
+        assert _hidden(page, '[data-ix-node="x"]')
+        page.evaluate("ix.setScope(document.getElementById('v2'))")
+        assert page.evaluate("ix.cats.map(c => c.key)") == ["k2"]
+        assert not _hidden(page, '[data-ix-node="x"]')  # the old drawing is left clean
+        assert page.locator("#v2 .ix-fold").count() == 1
+        page.click("#v2 .ix-fold")
+        assert _hidden(page, '[data-ix-node="y"]')
+        page.click("#v2 .ix-fold")
+        page.hover('[data-ix-node="y"] rect')
+        assert page.inner_text("#ix-tip b") == "Y"
+        page.evaluate("ix.pauseHover(true)")
+        page.mouse.move(5, 5)
+        page.hover('[data-ix-node="y"] rect')
+        assert page.is_hidden("#ix-tip")
+        assert not errors, errors
+        browser.close()
