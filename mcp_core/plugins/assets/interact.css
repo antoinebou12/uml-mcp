@@ -1,0 +1,38 @@
+.ix-pan{touch-action:none;cursor:grab;overscroll-behavior:contain}
+.ix-pan.ix-panning{cursor:grabbing}
+.ix-pan.ix-panning *{cursor:grabbing!important}
+.ix-hidden{display:none!important}
+.ix-hovering [data-ix-node]:not(.ix-rel),.ix-hovering [data-ix-from]:not(.ix-rel),.ix-hovering [data-ix-group]:not(.ix-rel){opacity:.22;transition:opacity .12s}
+[data-ix-node],[data-ix-from],[data-ix-group]{transition:opacity .12s}
+.ix-hover{filter:drop-shadow(0 0 4px var(--ix-accent,var(--accent,#2670de)))}
+.ix-tip{position:fixed;left:0;top:0;z-index:60;max-width:300px;pointer-events:none;padding:6px 9px;border-radius:8px;border:1px solid var(--ix-line,var(--edge,var(--line,var(--border,#c9ced6))));background:var(--ix-panel,var(--panel,var(--surface,var(--bg,#fff))));color:var(--ix-ink,var(--ink,var(--fg,var(--text,#1f2937))));font:12px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.ix-tip[hidden]{display:none}
+.ix-tip b{display:block;font-size:13px;margin-bottom:1px}
+.ix-tip .ix-sub{color:var(--ix-muted,var(--muted,#6b7280));overflow-wrap:anywhere}
+.ix-dock{position:absolute;top:8px;left:8px;z-index:40}
+.ix-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.ix-bar button,.ix-bar summary{font:inherit;font-size:13px;line-height:1.2;color:var(--ix-ink,var(--ink,var(--fg,var(--text,#1f2937))));background:var(--ix-panel,var(--panel,var(--surface,var(--bg,#fff))));border:1px solid var(--ix-line,var(--edge,var(--line,var(--border,#c9ced6))));border-radius:8px;padding:4px 9px;cursor:pointer;list-style:none;user-select:none;-webkit-user-select:none}
+.ix-bar summary::-webkit-details-marker{display:none}
+.ix-bar summary::after{content:' ▾';font-size:10px}
+.ix-bar button:hover,.ix-bar summary:hover{border-color:var(--ix-accent,var(--accent,#2670de))}
+.ix-bar button:focus-visible,.ix-bar summary:focus-visible,.ix-fold:focus-visible,.ix-legend-item:focus-visible{outline:2px solid var(--ix-accent,var(--accent,#2670de));outline-offset:2px}
+.ix-bar button:disabled{opacity:.45;cursor:default}
+.ix-zoom{min-width:42px;text-align:center;font-size:12px;color:var(--ix-muted,var(--muted,#6b7280))}
+.ix-menu{position:relative}
+.ix-pop{position:absolute;right:0;top:calc(100% + 4px);z-index:50;display:flex;flex-direction:column;gap:2px;min-width:170px;max-height:60vh;overflow:auto;padding:6px;border-radius:10px;border:1px solid var(--ix-line,var(--edge,var(--line,var(--border,#c9ced6))));background:var(--ix-panel,var(--panel,var(--surface,var(--bg,#fff))));box-shadow:0 10px 28px rgba(0,0,0,.2)}
+.ix-dock .ix-pop{left:0;right:auto}
+.ix-pop button{text-align:left;border-color:transparent;background:none;white-space:nowrap}
+.ix-pop button:hover{border-color:var(--ix-line,var(--edge,var(--line,#c9ced6)))}
+.ix-pop .ix-h{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--ix-muted,var(--muted,#6b7280));padding:6px 8px 2px}
+.ix-pop .ix-all{margin-top:4px;border-color:var(--ix-line,var(--edge,var(--line,#c9ced6)))}
+.ix-swatch{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:3px;background:var(--ix-muted,var(--muted,#9aa1ab));vertical-align:-1px}
+.ix-cat[aria-pressed=false],.ix-legend-item[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.ix-legend-item{cursor:pointer}
+.ix-fold{cursor:pointer}
+.ix-fold rect{fill:var(--ix-panel,var(--panel,var(--surface,var(--bg,#fff))));stroke:var(--ix-line,var(--edge,var(--line,#9aa1ab)))}
+.ix-fold text{font:600 12px system-ui,sans-serif;fill:var(--ix-ink,var(--ink,var(--fg,#1f2937)))}
+.ix-fold:hover rect{stroke:var(--ix-accent,var(--accent,#2670de))}
+button.ix-fold{position:absolute;top:6px;right:6px;z-index:2;min-width:26px;padding:1px 6px;border-radius:6px;font:600 12px system-ui,sans-serif;color:var(--ix-ink,var(--ink,var(--fg,#1f2937)));background:var(--ix-panel,var(--panel,var(--surface,#fff)));border:1px solid var(--ix-line,var(--edge,var(--line,#9aa1ab)));cursor:pointer}
+.ix-collapsed>rect:first-child,.ix-collapsed>.ix-box{stroke-dasharray:5 4}
+@media (prefers-reduced-motion:reduce){[data-ix-node],[data-ix-from],[data-ix-group]{transition:none}}
+@media print{.ix-ui{display:none!important}}

@@ -64,7 +64,11 @@ async def test_architecture_mcp_app_packet(monkeypatch):
         packet = result.structured_content
         assert packet is not None
         assert packet["mime_type"].startswith("text/html")
-        assert b"Application" in base64.b64decode(packet["content_base64"])
+        if packet["content_base64"] is None:
+            # the interactive page is larger than the inline budget: it loads on open
+            assert packet["inline_note"]
+        else:
+            assert b"Application" in base64.b64decode(packet["content_base64"])
 
 
 def test_elbow_routes_below_source_labels():
