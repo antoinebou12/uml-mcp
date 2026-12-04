@@ -19,10 +19,13 @@ SRC = (
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+import itertools
+
 from uml_mcp_plugin_timeline import TimelineRenderer
+from uml_mcp_plugin_timeline import svg as tsvg
 from uml_mcp_plugin_timeline.model import iso, parse, parse_date
 from uml_mcp_plugin_timeline.samples import EXAMPLE, TEMPLATE
-from uml_mcp_plugin_timeline.svg import LEVELS, tick_unit
+from uml_mcp_plugin_timeline.svg import LEVELS, Box, tick_unit
 
 SVG_NS = "{http://www.w3.org/2000/svg}"
 ROADMAP = json.loads(EXAMPLE)
@@ -51,6 +54,16 @@ def test_registers_one_sandboxed_type():
     spec = renderer.diagram_types["timeline"]
     assert spec.formats == ("html", "svg")
     assert spec.security_profile == "sandboxed"
+    assert {
+        "zoom",
+        "pan",
+        "fit",
+        "hide",
+        "collapse",
+        "hover",
+        "screenshot",
+        "export",
+    } <= set(spec.interaction_features)
     for code in (spec.example, spec.template, EXAMPLE, TEMPLATE):
         assert code is not None and problems(code) == []
 
@@ -287,6 +300,140 @@ def test_dependency_arrows_run_from_end_to_start():
     assert abs(numbers[-1] - (b_start - 1)) < 0.2
 
 
+# ----------------------------------------------------------------------------- label layout
+
+SAMPLES = {"example": EXAMPLE, "template": TEMPLATE}
+
+
+def _crossings(labels: list[Box], marks: list[Box], arrows) -> list[tuple]:
+    """Label boxes that touch another label, a bar or marker, or an arrow segment, and
+    arrow segments that run through a bar or marker (end contact allowed)."""
+    segments = [
+        (a, s) for a, points in arrows for s in tsvg._segments(points, 0.65)
+    ]  # the arrow's stroke width
+    bad: list[tuple] = []
+    for n, label in enumerate(labels):
+        bad += [
+            ("label/label", label.id, o.id) for o in labels[n + 1 :] if label.hits(o)
+        ]
+        bad += [
+            ("label/mark", label.id, m.id)
+            for m in marks
+            if label.hits(m) and not (label.kind == "label" and m.id == label.id)
+        ]
+        bad += [("label/arrow", label.id, a) for a, s in segments if label.hits(s)]
+    for m in marks:
+        inner = Box(m.x0 + 1, m.y0 + 1, m.x1 - 1, m.y1 - 1)
+        bad += [("arrow/mark", m.id, a) for a, s in segments if inner.hits(s)]
+    return bad
+
+
+def _static_geometry(code: str, ppd: float):
+    tl = parse(code)
+    first, _ = tl.span
+    t0 = tsvg.floor_unit(first, tick_unit(ppd))
+
+    def x_of(day):
+        return tsvg.GUTTER + (day - t0) * ppd
+
+    lanes = [lane.id for lane in tl.lanes]
+    _, placed, phases = tsvg.layout(
+        tl, list(tl.items), x_of, lanes, tsvg.HEADER + tsvg.AXIS
+    )
+    names = [box for *_, box in tsvg.phase_labels(phases, x_of)]
+    blocks = tsvg.obstacles(placed, names)
+    labels = [tsvg.label_box(p) for p in placed.values()] + names
+    marks = [tsvg.mark_box(p) for p in placed.values()]
+    arrows = [
+        ((dep, item.id), tsvg.route(placed[dep], placed[item.id], blocks))
+        for item in tl.items
+        for dep in item.depends_on
+    ]
+    return labels, marks, arrows
+
+
+def _ppds(code: str) -> list[float]:
+    first, last = parse(code).span
+    return [min(60.0, max(0.25, 1000 / (last - first))), *LEVELS.values()]
+
+
+@pytest.mark.parametrize("name", sorted(SAMPLES))
+def test_labels_clear_bars_names_and_arrows(name):
+    """No name touches another name, a bar, a marker or an arrow, at every scale."""
+    code = SAMPLES[name]
+    for ppd in _ppds(code):
+        labels, marks, arrows = _static_geometry(code, ppd)
+        assert labels and marks
+        assert _crossings(labels, marks, arrows) == [], ppd
+
+
+def test_unrouted_elbows_would_cross_the_roadmap():
+    """The check bites: plain elbows (no obstacles) run through bars and names."""
+    labels, marks, arrows = _static_geometry(EXAMPLE, LEVELS["month"])
+    tl = parse(EXAMPLE)
+    first, _ = tl.span
+    t0 = tsvg.floor_unit(first, "month")
+
+    def x_of(day):
+        return tsvg.GUTTER + (day - t0) * LEVELS["month"]
+
+    _, placed, _ = tsvg.layout(
+        tl, list(tl.items), x_of, [lane.id for lane in tl.lanes], 106
+    )
+    plain = [
+        ((d, i.id), tsvg.route(placed[d], placed[i.id]))
+        for i in tl.items
+        for d in i.depends_on
+    ]
+    assert _crossings(labels, marks, plain)
+    assert not _crossings(labels, marks, arrows)
+
+
+def test_arrows_go_round_a_bar_in_the_way():
+    code = src(
+        {"id": "a", "start": "2026-01-05", "end": "2026-01-09"},
+        {"id": "wall", "start": "2026-01-12", "end": "2026-02-27", "name": "Wall"},
+        {
+            "id": "b",
+            "start": "2026-02-02",
+            "end": "2026-02-06",
+            "depends_on": ["a"],
+            "name": "Target",
+        },
+        {"id": "c", "start": "2026-01-19", "end": "2026-01-23", "depends_on": ["a"]},
+        scale="week",
+    )
+    labels, marks, arrows = _static_geometry(code, LEVELS["week"])
+    assert _crossings(labels, marks, arrows) == []
+    # every step is horizontal or vertical and the arrow ends at the item's left edge
+    for _, points in arrows:
+        for (x0, y0), (x1, y1) in itertools.pairwise(points):
+            assert x0 == pytest.approx(x1) or y0 == pytest.approx(y1)
+
+
+def test_overlapping_phases_keep_their_names_apart():
+    code = src(
+        {
+            "id": "p1",
+            "kind": "phase",
+            "name": "Discovery",
+            "start": "2026-01-05",
+            "end": "2026-03-01",
+        },
+        {
+            "id": "p2",
+            "kind": "phase",
+            "name": "Delivery",
+            "start": "2026-01-12",
+            "end": "2026-04-01",
+        },
+        {"id": "t", "start": "2026-01-05", "end": "2026-01-30"},
+    )
+    for ppd in _ppds(code):
+        labels, marks, arrows = _static_geometry(code, ppd)
+        assert _crossings(labels, marks, arrows) == [], ppd
+
+
 @pytest.mark.parametrize(
     ("scale", "label"),
     [("quarter", ">Q3<"), ("month", ">Aug<"), ("week", ">Aug 3<"), ("day", ">12<")],
@@ -412,7 +559,7 @@ def test_page_fits_on_load_and_zooms(browser):
         assert page.evaluate("window.__timeline.state.ppd") == LEVELS[level]
         page.wait_for_selector(f"button[data-level={level}][aria-pressed=true]")
     ppd = page.evaluate("window.__timeline.state.ppd")
-    page.click("#zout")
+    page.click("#ix-zout")
     assert page.evaluate("window.__timeline.state.ppd") < ppd
     box = page.locator("#view").bounding_box()
     page.mouse.move(box["x"] + 600, box["y"] + 200)
@@ -426,7 +573,7 @@ def test_page_fits_on_load_and_zooms(browser):
     page.mouse.up()
     page.wait_for_timeout(50)
     assert page.evaluate("window.__timeline.state.t0") > t0
-    page.click("#fit")
+    page.click("#ix-fit")
     assert page.evaluate("window.__timeline.state.t0") <= first
     page.keyboard.press("+")
     page.click("#now")
@@ -513,22 +660,34 @@ def test_theme_and_exports(browser, tmp_path):
     root = ET.fromstring(svg.split("?>", 1)[1])
     ids = {g.get("data-id") for g in root.iter(f"{SVG_NS}g") if g.get("data-id")}
     assert ids == {i["id"] for i in ROADMAP["items"]}
-    assert "Product roadmap" in svg and "Depends on" in svg
-    page.click("details.menu summary")
+    assert "Product roadmap" in svg and "Depends on" in svg and "data-ix" not in svg
+    # the helper's Export menu and Screenshot replace the page's own export code
+    page.click("#ix-export summary")
     with page.expect_download() as dl:
-        page.click("#png")
+        page.click("#ix-png")
     path = tmp_path / "out.png"
     dl.value.save_as(path)
     assert path.read_bytes().startswith(b"\x89PNG")
     with page.expect_download() as dl:
-        page.click("details.menu summary")
-        page.click("#save")
+        page.click("#ix-export summary")
+        page.click("#ix-svg")
     assert dl.value.suggested_filename == "Product-roadmap-2026-27.svg"
-    exported = page.evaluate("window.__timeline.htmlText()")
+    assert Path(dl.value.path()).read_text(encoding="utf-8").count("<svg") == 1
+    with page.expect_download() as dl:
+        page.click("#ix-shot")
+    assert dl.value.suggested_filename == "Product-roadmap-2026-27-view.png"
+    assert Path(dl.value.path()).read_bytes().startswith(b"\x89PNG")
+    with page.expect_download() as dl:
+        page.click("#ix-export summary")
+        page.click("#ix-html")
+    assert dl.value.suggested_filename == "Product-roadmap-2026-27.html"
+    exported = Path(dl.value.path()).read_text(encoding="utf-8")
     html_tag = re.search(r"<html[^>]*>", exported)
     assert html_tag and "data-embedded" not in html_tag.group(0)
-    assert f'data-theme="{after}"' in html_tag.group(0)
+    assert exported.count('id="ix-state"') == 1
+    assert page.locator("details.menu").count() == 0  # the old export menu is gone
     again, again_errors = _open_html(browser, exported)
+    assert again.get_attribute("html", "data-theme") == after
     assert len(_visible_ids(again)) == len(ROADMAP["items"])
     assert not errors and not again_errors
     again.close()
@@ -566,6 +725,20 @@ def test_static_and_interactive_layouts_agree(browser):
     assert static.keys() == live.keys()
     for key, x in static.items():
         assert abs(live[key] - x) < 0.2, key
+    # and route the dependency arrows the same way
+    static_deps = [
+        [float(n) for n in re.findall(r"-?[\d.]+", p.get("d") or "")]
+        for p in root.iter(f"{SVG_NS}path")
+        if p.get("marker-end")
+    ]
+    live_deps = page.evaluate(
+        f"""() => {{ const t = window.__timeline; t.state.ppd = {ppd};
+          return [...t.draw({{full: true}}).svg.querySelectorAll('.deps path')].map(p => p.getAttribute('d')); }}"""
+    )
+    live_deps = [[float(n) for n in re.findall(r"-?[\d.]+", d)] for d in live_deps]
+    assert len(static_deps) == len(live_deps) == DEPENDENCIES
+    for want, got in zip(static_deps, live_deps, strict=True):
+        assert got == pytest.approx(want, abs=0.11)
     page.close()
 
 
@@ -576,7 +749,7 @@ def test_small_frame_560x430(browser, tmp_path):
     assert view["height"] >= 250
     header = page.locator("header").bounding_box()
     assert header["height"] <= 90
-    for control in ("#zin", "#now", "#fit", "#theme"):
+    for control in ("#ix-zin", "#now", "#ix-fit", "#theme", "#ix-show", "#ix-export"):
         assert page.locator(control).is_visible()
     assert page.locator("button[data-level=month] .short").is_visible()
     page.locator('#stage .item[data-id="api"] text').click()
@@ -617,6 +790,260 @@ def test_embedded_page_hides_title_and_asks_host_to_open_links(browser):
         "type": "uml-mcp/open-link",
         "url": "https://example.com/releases/2.0",
     } in messages
+    page.close()
+
+
+def _live_crossings(page, full: bool = False) -> list[tuple]:
+    geo = page.evaluate(f"window.__timeline.geometry({'true' if full else 'false'})")
+
+    def boxes(rows):
+        return [
+            Box(r["x0"], r["y0"], r["x1"], r["y1"], r["kind"], r["id"]) for r in rows
+        ]
+
+    arrows = [
+        ((a["from"], a["to"]), [tuple(p) for p in a["points"]]) for a in geo["arrows"]
+    ]
+    return _crossings(boxes(geo["labels"]), boxes(geo["marks"]), arrows)
+
+
+def test_live_page_keeps_labels_clear_at_every_scale(browser):
+    for width in (1280, 560):
+        page, errors = _open(browser, width=width, height=600)
+        assert _live_crossings(page) == []
+        for level in ("quarter", "month", "week", "day"):
+            page.click(f"button[data-level={level}]")
+            assert _live_crossings(page) == [], (width, level)
+            assert _live_crossings(page, full=True) == [], (width, level)
+        assert not errors
+        page.close()
+
+
+def _hidden(page, selector: str) -> bool:
+    return "ix-hidden" in (page.get_attribute(selector, "class") or "")
+
+
+def _row_y(page, item: str) -> float:
+    return page.evaluate(f"window.__timeline.last.layout.placed[{item!r}].y")
+
+
+def test_status_legend_hides_items_and_their_arrows(browser):
+    page, errors = _open(browser)
+    chip = page.locator('footer .chip[data-status="done"]')
+    assert chip.get_attribute("aria-pressed") == "true"
+    api_row = _row_y(page, "api")
+    chip.click()
+    assert chip.get_attribute("aria-pressed") == "false"
+    assert _hidden(page, '#stage [data-ix-node="auth"]')
+    # auth's arrows (to api and to the beta milestone) go with it
+    assert _hidden(page, '#stage [data-ix-from="auth"][data-ix-to="api"]')
+    assert _hidden(page, '#stage [data-ix-from="auth"][data-ix-to="beta"]')
+    assert not _hidden(page, '#stage [data-ix-from="api"][data-ix-to="billing"]')
+    # the rows close up behind the hidden item
+    assert _row_y(page, "api") < api_row
+    assert "1 off" in page.inner_text("#ix-show summary")
+    # the hidden state survives redraws (zoom and filters re-render the drawing)
+    page.click("#ix-zin")
+    page.select_option("#f-owner", "Marco")
+    page.select_option("#f-owner", "")
+    assert _hidden(page, '#stage [data-ix-node="auth"]')
+    # the Show menu toggles the same category, and the dependency arrows as a whole
+    page.click("#ix-show summary")
+    page.click('#ix-show button[data-ix-key="done"]')
+    assert not _hidden(page, '#stage [data-ix-node="auth"]')
+    assert chip.get_attribute("aria-pressed") == "true"
+    page.click('#ix-show button[data-ix-key="deps"]')
+    assert page.locator("#stage g.dep:not(.ix-hidden)").count() == 0
+    svg = page.evaluate("window.__timeline.svgText()")
+    assert (
+        'class="deps"' in svg
+        and "marker-end" not in svg.split('class="deps"')[1].split("</g>")[0]
+    )
+    page.click("#ix-showall")
+    assert page.locator("#stage g.dep.ix-hidden").count() == 0
+    assert not errors
+    page.close()
+
+
+def test_lanes_collapse_from_the_gutter_and_the_show_menu(browser):
+    page, errors = _open(browser)
+    fold = page.locator('#stage .ix-fold[data-ix-fold="lane2"]')
+    assert fold.get_attribute("aria-expanded") == "true"
+    height = page.evaluate("window.__timeline.last.layout.boxes[2].height")
+    fold.click()
+    fold = page.locator('#stage .ix-fold[data-ix-fold="lane2"]')
+    assert fold.get_attribute("aria-expanded") == "false"
+    assert fold.locator("text").text_content() == "+3"
+    for item in ("pricing", "launch", "summit"):
+        assert _hidden(page, f'#stage [data-ix-node="{item}"]')
+    assert _hidden(page, '#stage [data-ix-from="pricing"][data-ix-to="launch"]')
+    assert page.evaluate("window.__timeline.last.layout.boxes[2].height") < height
+    assert not page.evaluate("window.__timeline.state.selected")
+    # selecting a hidden item from elsewhere brings its lane back
+    page.click("#ix-show summary")
+    grp = page.locator('#ix-show button[data-ix-fold="lane2"]')
+    assert grp.get_attribute("aria-expanded") == "false"
+    page.keyboard.press("Escape")
+    page.evaluate("window.__timeline.select('launch', true)")
+    assert not _hidden(page, '#stage [data-ix-node="launch"]')
+    page.keyboard.press("Escape")
+    page.click("#ix-show summary")
+    page.click('#ix-show button[data-ix-fold="lane0"]')
+    assert _hidden(page, '#stage [data-ix-node="api"]')
+    page.click("#ix-reset")
+    assert not _hidden(page, '#stage [data-ix-node="api"]')
+    assert not errors
+    page.close()
+
+
+def test_hover_lights_up_dependencies_and_shows_details(browser):
+    page, errors = _open(browser)
+    page.hover('#stage .item[data-id="api"] text')
+    assert page.is_visible("#ix-tip")
+    tip = page.inner_text("#ix-tip")
+    for want in (
+        "Public API v2",
+        "Oct 12, 2026 → Dec 11, 2026",
+        "Owner: Marco",
+        "Active · 55%",
+    ):
+        assert want in tip, want
+    lit = set(
+        page.eval_on_selector_all(
+            "#stage .ix-rel",
+            "els => els.map(e => e.dataset.ixNode || e.dataset.ixGroup || e.dataset.ixFrom + '>' + e.dataset.ixTo)",
+        )
+    )
+    assert {
+        "api",
+        "auth",
+        "billing",
+        "mobile",
+        "auth>api",
+        "api>billing",
+        "api>mobile",
+    } <= lit
+    assert "lane0" in lit  # the lit items' lanes stay lit
+    assert "launch" not in lit
+    # hovering does not select: the detail card stays closed
+    assert page.locator("#card").is_hidden()
+    page.mouse.move(640, 700)
+    assert page.is_hidden("#ix-tip")
+    assert not errors
+    page.close()
+
+
+def test_zoom_buttons_keys_readout_fit_and_reset(browser):
+    page, errors = _open(browser)
+    assert page.inner_text("#ix-zoomval") == "100%"
+    ppd = page.evaluate("window.__timeline.state.ppd")
+    page.click("#ix-zin")
+    assert page.evaluate("window.__timeline.state.ppd") == pytest.approx(ppd * 1.25)
+    assert page.inner_text("#ix-zoomval") == "125%"
+    page.locator("#view").focus()
+    page.keyboard.press("-")
+    page.keyboard.press("-")
+    assert page.evaluate("window.__timeline.state.ppd") < ppd
+    page.keyboard.press("0")
+    assert page.evaluate("window.__timeline.state.ppd") == pytest.approx(ppd)
+    assert page.inner_text("#ix-zoomval") == "100%"
+    page.select_option("#f-lane", "gtm")
+    page.click("button[data-level=day]")
+    page.evaluate("window.__timeline.select('pricing', true)")
+    assert page.locator("#card").is_visible()
+    page.click("#ix-reset")
+    assert page.evaluate("window.__timeline.state.ppd") == pytest.approx(ppd)
+    assert page.input_value("#f-lane") == ""
+    assert page.locator("#card").is_hidden()
+    assert len(_visible_ids(page)) == len(ROADMAP["items"])
+    assert not errors
+    page.close()
+
+
+def test_html_export_reopens_with_filters_zoom_and_hidden_state(browser):
+    page, errors = _open(browser)
+    page.select_option("#f-owner", "Marco")
+    page.click("button[data-level=week]")
+    page.click('footer .chip[data-status="blocked"]')
+    page.click('#stage .ix-fold[data-ix-fold="lane1"]')
+    t0 = page.evaluate("window.__timeline.state.t0")
+    exported = page.evaluate("window.__timeline.htmlText()")
+    assert exported.count('id="ix-state"') == 1
+    again, again_errors = _open_html(browser, exported)
+    state = again.evaluate("window.__timeline.state")
+    assert state["ppd"] == LEVELS["week"] and state["owner"] == "Marco"
+    assert state["t0"] == pytest.approx(t0)
+    assert again.input_value("#f-owner") == "Marco"
+    assert again.get_attribute("button[data-level=week]", "aria-pressed") == "true"
+    assert _hidden(again, '#stage [data-ix-node="billing"]')
+    assert (
+        again.locator('footer .chip[data-status="blocked"]').get_attribute(
+            "aria-pressed"
+        )
+        == "false"
+    )
+    assert (
+        again.locator('#stage .ix-fold[data-ix-fold="lane1"]').get_attribute(
+            "aria-expanded"
+        )
+        == "false"
+    )
+    # every control still works in the reopened page
+    again.click("#ix-show summary")
+    again.click("#ix-showall")
+    assert not _hidden(again, '#stage [data-ix-node="billing"]')
+    again.click("#ix-zin")
+    assert again.evaluate("window.__timeline.state.ppd") == pytest.approx(
+        LEVELS["week"] * 1.25
+    )
+    again.keyboard.press("Escape")  # closes the Show menu
+    again.hover('#stage .item[data-id="api"] text')
+    assert "Public API v2" in again.inner_text("#ix-tip b")
+    assert again.evaluate("window.__timeline.htmlText()").count('id="ix-state"') == 1
+    assert not errors and not again_errors
+    again.close()
+    page.close()
+
+
+def test_page_in_a_frame_hands_exports_to_the_host(browser):
+    html = TimelineRenderer().render("timeline", EXAMPLE, "html").content.decode()
+    host = (
+        "<!doctype html><body style='margin:0'><iframe id='f' sandbox='allow-scripts' style='width:900px;height:560px;border:0'></iframe>"
+        "<script>window.got=[];addEventListener('message',e=>{window.got.push(e.data);"
+        "if(e.data.type==='uml-mcp/plugin-ready'){f.contentWindow.postMessage({type:'uml-mcp/plugin-bridge-ready'},'*');"
+        "['svg','png','html','view'].forEach(x=>f.contentWindow.postMessage({type:'uml-mcp/plugin-export',format:x},'*'));}});"
+        "document.getElementById('f').srcdoc="
+        + json.dumps(html).replace("</", "<\\/")
+        + ";</script></body>"
+    )
+    page = browser.new_page(viewport={"width": 940, "height": 600})
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.set_content(host)
+    page.wait_for_function(
+        "window.got.filter(m => m.type === 'uml-mcp/plugin-download').length >= 4",
+        timeout=10000,
+    )
+    got = page.evaluate("window.got")
+    # one bridge: a single ready message and one download per request
+    assert [m["type"] for m in got].count("uml-mcp/plugin-ready") == 1
+    downloads = {
+        m["filename"]: m for m in got if m["type"] == "uml-mcp/plugin-download"
+    }
+    assert set(downloads) == {
+        "Product-roadmap-2026-27.svg",
+        "Product-roadmap-2026-27.png",
+        "Product-roadmap-2026-27.html",
+        "Product-roadmap-2026-27-view.png",
+    }
+    assert b"<svg" in base64.b64decode(downloads["Product-roadmap-2026-27.svg"]["blob"])
+    assert base64.b64decode(
+        downloads["Product-roadmap-2026-27-view.png"]["blob"]
+    ).startswith(b"\x89PNG")
+    assert b"ix-state" in base64.b64decode(
+        downloads["Product-roadmap-2026-27.html"]["blob"]
+    )
+    assert not errors
     page.close()
 
 

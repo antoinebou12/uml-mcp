@@ -23,15 +23,12 @@ button:focus-visible,select:focus-visible,summary:focus-visible,#view:focus-visi
 .seg button:last-child{border-radius:0 8px 8px 0}
 .seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
 .short{display:none}
-details.menu{position:relative}
-details.menu summary{list-style:none}
-details.menu summary::-webkit-details-marker{display:none}
-details.menu>div{position:absolute;right:0;top:calc(100% + 4px);z-index:5;display:grid;gap:4px;padding:6px;
-  border:1px solid var(--edge);border-radius:10px;background:var(--panel);box-shadow:0 10px 30px rgba(0,0,0,.2)}
 main{flex:1;min-height:0;position:relative;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 main.drag{cursor:grabbing}
 #stage,#stage svg{display:block;width:100%;height:100%}
 #stage .item{cursor:pointer}
+#stage .phase>rect{pointer-events:visibleStroke}
+#stage .lane-label{cursor:default}
 #stage .item.dim,#stage .deps .dim{opacity:.2}
 #stage .item:hover .bar{stroke-width:2.2}
 #card{position:absolute;right:12px;top:12px;width:290px;max-height:calc(100% - 24px);overflow:auto;padding:14px;
@@ -60,6 +57,7 @@ progress{flex:1;height:8px;accent-color:var(--accent)}
 footer{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:6px 14px;border-top:1px solid var(--edge);
   background:var(--panel);font-size:12px;color:var(--muted)}
 footer .chip{border:0;background:none;padding:0}
+footer .chip[role=button]{cursor:pointer;border-radius:6px}
 footer .hint{margin-left:auto}
 :root[data-embedded="1"] header{padding:5px 8px}
 :root[data-embedded="1"] .ident{display:none}
@@ -72,7 +70,7 @@ footer .hint{margin-left:auto}
   button,select,summary{padding:3px 8px}
   .toolbar{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:2px;scrollbar-width:thin}
   .toolbar>*{flex:none}
-  details.menu>div{position:fixed;right:8px;top:auto}
+  header .ix-pop{position:fixed;right:8px;left:auto;top:auto}
   #card{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:55%;padding:10px 12px}
   #card dl{margin:6px 0;gap:2px 10px}
 }

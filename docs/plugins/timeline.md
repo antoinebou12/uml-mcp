@@ -79,21 +79,37 @@ when it is a common alias such as `dependencies` or `end_date`). Limits: 40 lane
 
 The full example, with eleven items, is the type's entry in `uml://examples`.
 
-## Page controls
+## Interactions
 
-| Action | Result |
+The page has the [shared controls](interactivity.md) of every interactive diagram, driving the
+timeline's own time scale, plus its own scale, filter and theme controls.
+
+| Control | What it does |
 | --- | --- |
-| **Quarters**, **Months**, **Weeks**, **Days**, **−**, **+** | Zoom to a named scale or step; the axis ticks follow |
-| Wheel or trackpad pinch, two-finger pinch on touch | Zoom around the pointer |
+| **Quarters**, **Months**, **Weeks**, **Days** | Zoom to a named scale; the axis ticks follow |
+| **−** / **+**, readout, `+` / `-` keys | Zoom in time around the centre; the readout is relative to the fitted view |
+| Wheel or trackpad pinch, two-finger pinch | Zoom around the pointer |
 | Drag, Shift+wheel, arrow keys | Pan in time, and up and down through many lanes |
 | **Now** | Centre the today line |
 | **Fit**, `0` | Show the whole timeline (the page opens fitted) |
+| **Reset** | Fit, clear the lane, owner and status menus, close the card and show everything |
 | Lane, owner and status menus | Show only matching items; phases stay visible under an owner filter |
+| Status chips in the footer, **Show ▾** | Hide or show a status (the rows close up) or all dependency arrows |
+| **±** under a lane name, **Show ▾ › Lanes** | Collapse a lane to a thin band (`+N` items); its items and their arrows hide |
+| Hover an item | Its dependency arrows and the items they link light up; a tooltip shows dates, owner, status and progress |
 | Click an item | Detail card: dates, duration, owner, progress, what it depends on and what it blocks, the note and **Open link**. Its whole dependency chain stays bright and the rest dims |
-| Esc | Close the card |
+| Esc | Close menus and the card |
 | **Dark** / **Light** | Switch theme |
-| **Export** | SVG or PNG of the whole timeline at the current zoom and filters, or the page as HTML |
+| **Screenshot** | PNG of the current view, with its zoom and hidden items |
+| **Export ▾** | SVG or PNG of the whole timeline at the current zoom and filters, or an HTML page that reopens offline with the same zoom, filters, hidden statuses, collapsed lanes and theme |
+
+Dependency arrows are routed round bars and names in both the page and the static SVG: an
+arrow keeps the plain elbow when nothing is in its way, otherwise it leaves the bar between
+the bar and its name, runs in the free channel between rows and crosses rows where no bar or
+name is. Names never overlap each other, a bar or an arrow; overlapping phases queue their
+names along the top of the lane.
 
 Inside the MCP App viewer the page drops its own title, links open through the host
-(`ui/open-link`) and the viewer's export buttons drive the page's exports. In a narrow frame
-the toolbar scrolls sideways on one row and the detail card becomes a bottom sheet.
+(`ui/open-link`) and the viewer's export buttons drive the page's exports through the shared
+bridge. In a narrow frame the toolbar scrolls sideways on one row, its menus open over the
+drawing and the detail card becomes a bottom sheet.

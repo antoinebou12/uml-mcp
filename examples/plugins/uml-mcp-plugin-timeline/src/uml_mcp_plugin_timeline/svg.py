@@ -7,6 +7,7 @@ rules; keep the two in step (``tests/test_plugin_timeline.py`` compares their ge
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
 from datetime import date
 from html import escape
@@ -232,18 +233,187 @@ def extent(p: Placed) -> float:
     return p.x1 if p.inside else p.x1 + 6 + w
 
 
-def dep_path(a: Placed, b: Placed) -> str:
-    """An elbow from the end of ``a`` to the start of ``b``; loops round when b starts earlier."""
-    ax = a.x1 - (1 if a.item.point else 0)
-    bx = b.x0
+#: half the height of a 12px label box around its row's centre line
+LABEL_HALF = 7.0
+#: dependency arrows run between rows, half a row away from a row's centre line
+LANE_GAP = ROW / 2
+#: width of one character of an upper-case 10px phase label (letter-spacing included)
+PHASE_CHAR = CHAR * 10 / 12 + 0.8
+
+
+@dataclass(frozen=True)
+class Box:
+    """An axis-aligned box on the drawing: a bar or marker, a label, or an arrow segment."""
+
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    kind: str = ""
+    id: str = ""
+
+    def hits(self, other: Box, pad: float = 0.0) -> bool:
+        return (
+            self.x0 - pad < other.x1
+            and other.x0 < self.x1 + pad
+            and self.y0 - pad < other.y1
+            and other.y0 < self.y1 + pad
+        )
+
+
+def mark_box(p: Placed) -> Box:
+    """The bar, diamond or flag of an item (its label excluded)."""
+    cx, cy = (p.x0 + p.x1) / 2, p.y
+    if p.item.kind == "milestone":
+        return Box(cx - 8, cy - 8, cx + 8, cy + 8, "mark", p.item.id)
+    if p.item.kind == "release":
+        return Box(cx - 1, cy - 10, cx + 11, cy + 12.2, "mark", p.item.id)
+    w = max(2.0, p.x1 - p.x0)
+    return Box(p.x0, cy - BAR / 2, p.x0 + w, cy + BAR / 2, "mark", p.item.id)
+
+
+def label_x(p: Placed) -> float:
+    """Where an item's name starts: inside its bar, after it, or right of a marker."""
+    cx = (p.x0 + p.x1) / 2
+    if p.item.kind == "milestone":
+        return cx + 12
+    if p.item.kind == "release":
+        return cx + 14
+    return p.x0 + 10 if p.inside else p.x1 + 6
+
+
+def label_box(p: Placed, x: float | None = None) -> Box:
+    x = label_x(p) if x is None else x
+    w = text_width(p.item.name)
+    return Box(x, p.y - LABEL_HALF, x + w, p.y + LABEL_HALF, "label", p.item.id)
+
+
+def phase_labels(
+    phases: list[tuple[Item, LaneBox]], x_of, left: float | None = None
+) -> list[tuple[Item, LaneBox, Box]]:
+    """Phase names along the top of their lane; overlapping phases' names queue up."""
+    out: list[tuple[Item, LaneBox, Box]] = []
+    ends: dict[str, float] = {}
+    for item, box in sorted(phases, key=lambda pb: (pb[1].y, pb[0].start)):
+        x0 = x_of(item.start) if left is None else max(x_of(item.start), left)
+        x = max(x0 + 8, ends.get(box.id, float("-inf")) + 12)
+        w = len(item.name) * PHASE_CHAR
+        ends[box.id] = x + w
+        out.append((item, box, Box(x, box.y + 7, x + w, box.y + 18, "phase", item.id)))
+    return out
+
+
+def obstacles(
+    placed: dict[str, Placed], phase_boxes: list[Box] | tuple[Box, ...] = ()
+) -> list[Box]:
+    """Everything a dependency arrow must not run through: marks, names, phase names."""
+    found: list[Box] = []
+    for p in placed.values():
+        found += [mark_box(p), label_box(p)]
+    return found + list(phase_boxes)
+
+
+def _segments(points: list[tuple[float, float]], pad: float) -> list[Box]:
+    return [
+        Box(min(x0, x1) - pad, min(y0, y1) - pad, max(x0, x1) + pad, max(y0, y1) + pad)
+        for (x0, y0), (x1, y1) in itertools.pairwise(points)
+    ]
+
+
+def _collisions(points, blocks: list[Box]) -> int:
+    return sum(1 for s in _segments(points, 1.5) for b in blocks if s.hits(b))
+
+
+def _tidy(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Drop repeated points and the middle of straight runs."""
+    out: list[tuple[float, float]] = []
+    for pt in points:
+        if out and abs(out[-1][0] - pt[0]) < 0.01 and abs(out[-1][1] - pt[1]) < 0.01:
+            continue
+        if len(out) >= 2:
+            (ax, ay), (bx, by) = out[-2], out[-1]
+            if (abs(ax - bx) < 0.01 and abs(bx - pt[0]) < 0.01) or (
+                abs(ay - by) < 0.01 and abs(by - pt[1]) < 0.01
+            ):
+                out[-1] = pt
+                continue
+        out.append(pt)
+    return out
+
+
+def route(
+    a: Placed, b: Placed, blocks: list[Box] | None = None
+) -> list[tuple[float, float]]:
+    """Points of the arrow from ``a``'s end to ``b``'s start, clear of bars and names.
+
+    The plain elbow is kept when nothing is in its way. Otherwise the arrow leaves ``a``
+    between its bar and its name (or from the top or bottom of a marker), runs along the
+    free channel between rows, crosses rows where no bar or name is, and comes into ``b``
+    from its left.
+    """
+    skip = {a.item.id, b.item.id}
+    walls = [o for o in (blocks or []) if not (o.kind == "mark" and o.id in skip)]
     ay, by = a.y, b.y
-    if bx - ax >= 14:
-        mx = max(ax + 6, bx - 10)
-        return f"M{ax:.1f} {ay:.1f}H{mx:.1f}V{by:.1f}H{bx - 1:.1f}"
-    mid = ay + (ROW / 2 if by >= ay else -ROW / 2)
-    return (
-        f"M{ax:.1f} {ay:.1f}H{ax + 8:.1f}V{mid:.1f}H{bx - 10:.1f}V{by:.1f}H{bx - 1:.1f}"
-    )
+    bx, xe = b.x0, b.x0 - 10
+    down = by >= ay
+    cy1 = ay + LANE_GAP if down else ay - LANE_GAP
+    cy2 = (by - LANE_GAP if by > ay else by + LANE_GAP) if by != ay else cy1
+    if a.item.point:
+        mark = mark_box(a)
+        sx = (a.x0 + a.x1) / 2
+        start = [(sx, mark.y1 if down else mark.y0)]
+        xs = sx
+    else:
+        ax = a.x1
+        start = [(ax, ay)]
+        xs = ax + 3
+        if ay == by and bx - ax >= 14:
+            straight = [(ax, ay), (bx - 1, by)]
+            if not _collisions(straight, walls):
+                return straight
+        if bx - ax >= 14:
+            mx = max(ax + 6, bx - 10)
+            elbow = [(ax, ay), (mx, ay), (mx, by), (bx - 1, by)]
+            if not _collisions(elbow, walls):
+                return _tidy(elbow)
+        start.append((xs, ay))
+    lo, hi = min(cy1, cy2), max(cy1, cy2)
+    band = [o for o in walls if o.y1 > lo and o.y0 < hi]
+
+    def free(x: float) -> bool:
+        return all(not (o.x0 - 2 < x < o.x1 + 2) for o in band)
+
+    xv = xe
+    if band:
+        options = [xe, xs] + [v for o in band for v in (o.x0 - 4, o.x1 + 4)]
+        clear = [x for x in options if free(x)]
+        if clear:
+            xv = min(clear, key=lambda x: (abs(xs - x) + abs(x - xe), abs(x - xe)))
+    points = [
+        *start,
+        (xs, cy1),
+        (xv, cy1),
+        (xv, cy2),
+        (xe, cy2),
+        (xe, by),
+        (bx - 1, by),
+    ]
+    return _tidy(points)
+
+
+def path_of(points: list[tuple[float, float]]) -> str:
+    """SVG path data with H and V steps (every segment is horizontal or vertical)."""
+    (x, y), rest = points[0], points[1:]
+    out = [f"M{x:.1f} {y:.1f}"]
+    for px, py in rest:
+        out.append(f"H{px:.1f}" if abs(py - y) < 0.01 else f"V{py:.1f}")
+        x, y = px, py
+    return "".join(out)
+
+
+def dep_path(a: Placed, b: Placed, blocks: list[Box] | None = None) -> str:
+    """An elbow from the end of ``a`` to the start of ``b``, routed round ``blocks``."""
+    return path_of(route(a, b, blocks))
 
 
 def _e(text: str) -> str:
@@ -352,7 +522,8 @@ def render_svg(tl: Timeline, *, today: int | None = None) -> str:
     )
 
     # phases: translucent bands behind the lane's items
-    for item, box in phases:
+    names = phase_labels(phases, x_of)
+    for item, box, name in names:
         color = lanes[item.lane].color
         x0, x1 = x_of(item.start), x_of(item.end + 1)
         add(
@@ -360,17 +531,18 @@ def render_svg(tl: Timeline, *, today: int | None = None) -> str:
             f'<rect x="{x0:.1f}" y="{box.y + 3:.1f}" width="{x1 - x0:.1f}" height="{box.height - 6:.1f}" '
             f'rx="6" fill="{color}" fill-opacity="0.12" stroke="{color}" stroke-opacity="0.55" '
             f'stroke-dasharray="4 3"/>'
-            f'<text x="{x0 + 8:.1f}" y="{box.y + 15:.1f}" font-size="10" font-weight="700" '
+            f'<text x="{name.x0:.1f}" y="{box.y + 15:.1f}" font-size="10" font-weight="700" '
             f'letter-spacing="0.8" fill="{color}">{_e(item.name.upper())}</text></g>'
         )
 
-    # dependencies
+    # dependencies, routed round bars and names
+    blocks = obstacles(placed, [name for _, _, name in names])
     add(f'<g class="deps" fill="none" stroke="{pal["dep"]}" stroke-width="1.3">')
     for item in tl.items:
         for dep in item.depends_on:
             if dep in placed and item.id in placed:
                 add(
-                    f'<path d="{dep_path(placed[dep], placed[item.id])}" '
+                    f'<path d="{dep_path(placed[dep], placed[item.id], blocks)}" '
                     f'stroke-linejoin="round" marker-end="url(#tl-arrow)"/>'
                 )
     add("</g>")
@@ -428,7 +600,7 @@ def _item_svg(p: Placed, pal: dict[str, str], lane_color: str) -> str:
             f'<path d="M{cx:.1f} {cy - 8:.1f}L{cx + 8:.1f} {cy:.1f}L{cx:.1f} {cy + 8:.1f}L{cx - 8:.1f} {cy:.1f}Z" '
             f'fill="{color}" stroke="{pal["bg"]}" stroke-width="1.5"/>'
         )
-        label = f'<text x="{cx + 12:.1f}" y="{cy + 4:.1f}" font-size="12" fill="{pal["ink"]}">{_e(item.name)}</text>'
+        label = f'<text x="{label_x(p):.1f}" y="{cy + 4:.1f}" font-size="12" fill="{pal["ink"]}">{_e(item.name)}</text>'
         return head + shape + label + "</g>"
     if item.kind == "release":
         cx, cy = (p.x0 + p.x1) / 2, p.y
@@ -437,7 +609,7 @@ def _item_svg(p: Placed, pal: dict[str, str], lane_color: str) -> str:
             f'<path d="M{cx:.1f} {cy - 10:.1f}H{cx + 11:.1f}L{cx + 8:.1f} {cy - 5.5:.1f}L{cx + 11:.1f} {cy - 1:.1f}H{cx:.1f}Z" fill="{color}"/>'
             f'<circle cx="{cx:.1f}" cy="{cy + 10:.1f}" r="2.2" fill="{color}"/>'
         )
-        label = f'<text x="{cx + 14:.1f}" y="{cy + 4:.1f}" font-size="12" font-weight="600" fill="{pal["ink"]}">{_e(item.name)}</text>'
+        label = f'<text x="{label_x(p):.1f}" y="{cy + 4:.1f}" font-size="12" font-weight="600" fill="{pal["ink"]}">{_e(item.name)}</text>'
         return head + shape + label + "</g>"
     w = max(2.0, p.x1 - p.x0)
     y = p.y - BAR / 2
@@ -511,4 +683,18 @@ def _legend(pal: dict[str, str], bottom: float) -> str:
     return "".join(parts)
 
 
-__all__ = ["LEVELS", "PALETTES", "iso", "layout", "render_svg", "tick_unit"]
+__all__ = [
+    "LEVELS",
+    "PALETTES",
+    "Box",
+    "dep_path",
+    "iso",
+    "label_box",
+    "layout",
+    "mark_box",
+    "obstacles",
+    "phase_labels",
+    "render_svg",
+    "route",
+    "tick_unit",
+]

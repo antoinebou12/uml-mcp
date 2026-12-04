@@ -1,4 +1,10 @@
-"""Standalone, CSP-locked HTML page: hashed inline script and style, no network."""
+"""Standalone, CSP-locked HTML page: hashed inline script and style, no network.
+
+The shared interactivity helper (``mcp_core.plugins.interact``) is inlined at the top of the
+page's one script and its CSS at the end of the one stylesheet, so the hashes cover both.
+The script stays the last element in ``<body>``: the helper's HTML export is the page as
+served plus the reader's saved state.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +15,8 @@ from functools import cache
 from html import escape
 from importlib.resources import files
 from typing import Any
+
+from mcp_core.plugins.interact import INTERACT_CSS, with_interact
 
 from .model import STATUSES, Timeline
 from .svg import LEVELS, PALETTES, STATUS_LABELS, fmt_date
@@ -49,8 +57,8 @@ def _options(label: str, values: list[tuple[str, str]]) -> str:
 
 
 def page(tl: Timeline) -> str:
-    script = asset("timeline.js")
-    style = asset("timeline.css")
+    script = with_interact(asset("timeline.js"))
+    style = asset("timeline.css") + INTERACT_CSS
     csp = (
         "default-src 'none'; "
         f"script-src 'sha256-{_hash(script)}'; "
@@ -70,7 +78,9 @@ def page(tl: Timeline) -> str:
         for key, long, short in _LEVEL_NAMES
     )
     legend = "".join(
-        f'<span class="chip s-{s}">{escape(STATUS_LABELS[s])}</span>' for s in STATUSES
+        f'<span class="chip s-{s}" data-status="{s}" title="Show or hide {escape(STATUS_LABELS[s].lower())} items">'
+        f"{escape(STATUS_LABELS[s])}</span>"
+        for s in STATUSES
     )
     data = {
         "timeline": tl.as_dict(),
@@ -88,12 +98,9 @@ def page(tl: Timeline) -> str:
         f'<header><div class="ident"><h1>{escape(tl.title)}</h1>'
         f'<span class="meta">{escape(meta)}</span></div>'
         '<div class="toolbar" role="toolbar" aria-label="Timeline controls">'
-        '<div class="seg" role="group" aria-label="Zoom">'
-        '<button id="zout" type="button" aria-label="Zoom out" title="Zoom out">−</button>'
-        f"{levels}"
-        '<button id="zin" type="button" aria-label="Zoom in" title="Zoom in">+</button></div>'
+        '<div class="seg" role="group" aria-label="Time scale">'
+        f"{levels}</div>"
         '<button id="now" type="button" title="Scroll to today">Now</button>'
-        '<button id="fit" type="button" title="Fit the whole timeline">Fit</button>'
         '<select id="f-lane" aria-label="Filter by lane">'
         f"{_options('All lanes', [(lane.id, lane.name) for lane in tl.lanes])}</select>"
         '<select id="f-owner" aria-label="Filter by owner">'
@@ -101,16 +108,12 @@ def page(tl: Timeline) -> str:
         '<select id="f-status" aria-label="Filter by status">'
         f"{_options('All statuses', [(s, STATUS_LABELS[s]) for s in STATUSES])}</select>"
         '<button id="theme" type="button">Theme</button>'
-        '<details class="menu"><summary>Export</summary><div>'
-        '<button id="save" type="button">SVG</button>'
-        '<button id="png" type="button">PNG</button>'
-        '<button id="html" type="button">HTML</button></div></details>'
         "</div></header>"
         '<main id="view" tabindex="0" aria-label="Timeline: drag to pan, wheel or pinch to zoom">'
         '<div id="stage"></div><aside id="card" hidden aria-live="polite"></aside></main>'
         f"<footer>{legend}<span>◆ milestone</span><span>⚑ release</span>"
-        '<span class="hint">Click an item for details and its dependency chain · '
-        "drag to pan · wheel to zoom · Esc clears</span></footer>"
+        '<span class="hint">Hover for dates and links · click for the dependency chain · '
+        "click a status to hide it · drag to pan · wheel to zoom · Esc clears</span></footer>"
         f'<script type="application/json" id="spec">{json_for_script(data)}</script>'
         f"<script>{script}</script></body></html>\n"
     )
