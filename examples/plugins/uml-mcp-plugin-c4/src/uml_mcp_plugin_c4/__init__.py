@@ -7,8 +7,9 @@ inside a container, with relations between elements at any level.
 * ``svg``: the starting view (``view.level`` and ``view.focus``) in C4 notation, with a legend.
 * ``html``: a standalone page that starts there; click a system to open its containers, a
   container to open its components, and the breadcrumbs to go back up. Relations are lifted
-  to the level on screen, each element has a detail card, and the current level exports to
-  SVG, PNG or HTML.
+  to the level on screen, each element has a detail card, legend entries hide kinds of
+  element, the boundary collapses, hovering shows details, and the shared controls export the
+  level on screen to SVG, PNG or an interactive HTML page.
 """
 
 from __future__ import annotations
@@ -48,7 +49,18 @@ class C4Renderer:
                 template=TEMPLATE,
                 version=self.version,
                 source_schema="urn:uml-mcp:c4-model:1",
-                interaction_features=("zoom", "pan", "fit", "drilldown", "inspect"),
+                interaction_features=(
+                    "zoom",
+                    "pan",
+                    "fit",
+                    "drilldown",
+                    "inspect",
+                    "hide",
+                    "collapse",
+                    "hover",
+                    "screenshot",
+                    "export",
+                ),
                 security_profile="sandboxed",
                 renderer_capabilities_version=2,
             )

@@ -17,8 +17,10 @@ from html import escape
 from importlib.resources import files
 from typing import Any
 
+from mcp_core.plugins.interact import INTERACT_CSS, with_interact
+
 from .model import Element, Model
-from .svg import DARK, LIGHT, css, view_svg
+from .svg import DARK, LEGEND_ITEMS, LIGHT, css, view_svg
 from .views import all_views, drill_key, home_view, type_line, view_key
 
 
@@ -75,9 +77,22 @@ def _kicker(item: Element) -> str:
     return " · ".join([level, *extra])
 
 
+def _cats() -> list[dict[str, str]]:
+    """Legend categories for the shared Show menu: element kinds, then line styles."""
+    out = []
+    for key, label in LEGEND_ITEMS:
+        level, _, variant = key.partition("-")
+        color = LIGHT["ext" if variant == "ext" else level]
+        out.append({"key": key, "label": label, "color": color})
+    for key, label in (("rel-sync", "Synchronous"), ("rel-async", "Asynchronous")):
+        out.append({"key": key, "label": label, "color": LIGHT["edge"]})
+    return out
+
+
 def page_data(model: Model, views: dict) -> dict[str, Any]:
     return {
         "title": model.title,
+        "cats": _cats(),
         "start": view_key(model, model.level, model.focus),
         "select": model.focus if model.level == "context" else None,
         "css": {"light": css("light"), "dark": css("dark")},
@@ -127,11 +142,12 @@ def page(model: Model) -> str:
     directions = ("TB", "LR") if model.direction == "auto" else (model.direction,)
     layouts = {d: all_views(model, d) for d in directions}
     views = layouts[directions[0]]
-    script = asset("page.js")
+    script = with_interact(asset("page.js"))
     style = (
         asset("page.css")
         + css("light", ":root.light .c4")
         + css("dark", ":root.dark .c4")
+        + INTERACT_CSS
     )
     csp = (
         "default-src 'none'; "
@@ -158,19 +174,12 @@ def page(model: Model) -> str:
         f'<header><h1>{title}</h1><nav id="crumbs" class="crumbs" aria-label="C4 level"></nav>'
         '<div class="bar" role="toolbar" aria-label="Viewer controls">'
         '<button id="up" type="button" title="Up one level (Esc)" aria-label="Up one level">↑</button>'
-        '<button id="zout" type="button" aria-label="Zoom out">−</button>'
-        '<button id="zin" type="button" aria-label="Zoom in">+</button>'
-        '<button id="fit" type="button">Fit</button>'
         '<button id="theme" type="button" title="Switch between light and dark">Theme</button>'
-        '<details class="menu"><summary>Export</summary><div class="items">'
-        '<button id="export-svg" type="button">Save SVG</button>'
-        '<button id="export-png" type="button">Save PNG</button>'
-        '<button id="export-html" type="button">Save HTML</button>'
-        "</div></details></div></header>"
+        "</div></header>"
         f"<main>{drawings}"
         '<aside id="details" class="details" hidden aria-live="polite"></aside>'
         '<div class="hint">Click a system or container to open it · Shift+click for details · '
-        "Esc goes up</div></main>"
+        "Click a legend entry to hide it · Esc goes up</div></main>"
         '<output id="status" class="sr-only" aria-live="polite"></output>'
         f'<script type="application/json" id="model">{json_for_script(page_data(model, views))}</script>'
         f"<script>{script}</script></body></html>\n"

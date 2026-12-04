@@ -16,16 +16,11 @@ button{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);bord
 button:hover{border-color:var(--accent)}
 button:focus-visible,.c4 .el:focus-visible,.c4 .boundary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button:disabled{opacity:.45;cursor:default}
-details.menu{position:relative}
-details.menu summary{list-style:none;font-size:13px;border:1px solid var(--line);border-radius:7px;padding:4px 10px;cursor:pointer;background:var(--panel)}
-details.menu summary::-webkit-details-marker{display:none}
-details.menu .items{position:absolute;right:0;top:calc(100% + 4px);z-index:5;display:grid;gap:4px;padding:6px;border:1px solid var(--line);border-radius:9px;background:var(--panel);box-shadow:0 8px 24px rgba(0,0,0,.2)}
-details.menu .items button{white-space:nowrap;text-align:left}
 main{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;cursor:grab}
-main.drag{cursor:grabbing}
 .view{position:absolute;inset:0;width:100%;height:100%;display:none;user-select:none;-webkit-user-select:none}
 .view.on{display:block}
 .c4 .el,.c4 .boundary,.c4 .rel{cursor:pointer}
+.c4 .legend .key{cursor:pointer}
 .c4 .el,.c4 .rel{transition:opacity .2s}
 .c4 .el.drillable:hover .shape{filter:brightness(1.12)}
 .c4 .el.sel .shape{stroke:#f59e0b;stroke-width:3}
