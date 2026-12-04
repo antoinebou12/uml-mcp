@@ -12,6 +12,8 @@ from __future__ import annotations
 import re
 from html import escape
 
+from mcp_core.plugins.interact import ix_attrs
+
 from .icons import KINDS
 from .layout import (
     BASE_H,
@@ -279,23 +281,38 @@ def _badge(b: Box) -> str:
     )
 
 
-def group_svg(g: GroupBox) -> str:
+def group_svg(g: GroupBox, *, page: bool = False) -> str:
+    """A container. On the page it is also a collapsible ``data-ix-group``."""
     category, border = GROUP_STYLES.get(g.type, ("external", "solid"))
     box_class = "group-box" + ("" if border == "solid" else f" {border}")
+    ix = ix_attrs(group=g.id, in_=g.parent, label=g.label) if page else ""
     return (
-        f'<g class="group g-{category}" data-id="{_a(g.id)}" data-type="{_a(g.type)}">'
+        f'<g class="group g-{category}" data-id="{_a(g.id)}" data-type="{_a(g.type)}"{ix}>'
         f'<rect class="{box_class}" x="{_num(g.x)}" y="{_num(g.y)}" width="{_num(g.w)}" '
         f'height="{_num(g.h)}" rx="10"/>'
         f'<text class="t-group" x="{_num(g.x + 14)}" y="{_num(g.y + 4)}">{escape(g.label)}</text></g>'
     )
 
 
-def node_svg(b: Box) -> str:
+def node_ix(b: Box) -> str:
+    """The page's ``data-ix-*`` markup of a node: legend category, container, tooltip."""
+    info = [b.sub, CATEGORY_LABELS.get(b.category, b.category), b.note]
+    return ix_attrs(
+        node=b.id,
+        cat=b.category,
+        in_=b.group,
+        label=b.label,
+        info="\n".join(line for line in info if line),
+    )
+
+
+def node_svg(b: Box, *, page: bool = False) -> str:
     out = [
         (
             f'<g class="node cat-{b.category} shape-{shape_of(b.kind)}" '
             f'data-id="{_a(b.id)}" data-kind="{_a(b.kind)}" '
-            f'data-note="{_a(b.note)}" transform="translate({_num(b.x)} {_num(b.y)})">'
+            f'data-note="{_a(b.note)}"{node_ix(b) if page else ""} '
+            f'transform="translate({_num(b.x)} {_num(b.y)})">'
         ),
     ]
     outline, rim = card_path(shape_of(b.kind), b.w, b.h)
@@ -342,13 +359,15 @@ def node_svg(b: Box) -> str:
     return "".join(out)
 
 
-def edge_svg(e: Edge) -> str:
+def edge_svg(e: Edge, *, page: bool = False) -> str:
     kind = e.style if e.style in ("dashed", "primary") else ""
     marker = {"dashed": "arrow-dashed", "primary": "arrow-primary"}.get(kind, "arrow")
+    # the label is inside the edge's <g>, so it hides with the arrow
+    ix = ix_attrs(from_=e.source, to=e.target, label=e.label) if page else ""
     parts = [
         (
             f'<g class="edge {kind}" data-id="{_a(e.id)}" data-from="{_a(e.source)}" '
-            f'data-to="{_a(e.target)}">'
+            f'data-to="{_a(e.target)}"{ix}>'
         ),
         f'<path class="edge-line" d="{rounded_path(e.points)}" marker-end="url(#{marker})"/>',
     ]
@@ -363,7 +382,10 @@ def edge_svg(e: Edge) -> str:
 
 
 def legend_svg(items: list[tuple[str, int]], x: float, y: float) -> str:
-    """One swatch per category in use, with how many nodes belong to it."""
+    """One swatch per category in use, with how many nodes belong to it.
+
+    ``data-legend`` names the category, so the page can turn each entry into a toggle.
+    """
     parts = [
         f'<g class="legend" transform="translate({_num(x)} {_num(y)})">',
         '<text class="t-legend-head" x="0" y="0">Legend</text>',
@@ -372,7 +394,8 @@ def legend_svg(items: list[tuple[str, int]], x: float, y: float) -> str:
     for category, count in items:
         name = CATEGORY_LABELS[category]
         parts.append(
-            f'<g class="cat-{category}"><rect class="swatch" x="{_num(cursor)}" y="-10" '
+            f'<g class="cat-{category}" data-legend="{category}">'
+            f'<rect class="swatch" x="{_num(cursor)}" y="-10" '
             f'width="18" height="12" rx="3"/>'
             f'<text class="t-legend" x="{_num(cursor + 26)}" y="0">{escape(name)}</text>'
             f'<text class="t-count" x="{_num(cursor + 26 + mono_width(name, 11) + 6)}" y="0">'
@@ -419,12 +442,18 @@ def architecture_svg(
         parts.append(
             f'<text class="t-heading" x="{MARGIN}" y="34">{escape(title)}</text>'
         )
-    parts.append('<g class="groups">' + "".join(group_svg(g) for g in groups) + "</g>")
     parts.append(
-        '<g class="edges">' + "".join(edge_svg(e) for e in layout.edges) + "</g>"
+        '<g class="groups">' + "".join(group_svg(g, page=page) for g in groups) + "</g>"
     )
     parts.append(
-        '<g class="nodes">' + "".join(node_svg(b) for b in layout.boxes) + "</g>"
+        '<g class="edges">'
+        + "".join(edge_svg(e, page=page) for e in layout.edges)
+        + "</g>"
+    )
+    parts.append(
+        '<g class="nodes">'
+        + "".join(node_svg(b, page=page) for b in layout.boxes)
+        + "</g>"
     )
     if layout.legend:
         parts.append(legend_svg(layout.legend, MARGIN, layout.legend_y))

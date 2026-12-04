@@ -9,6 +9,11 @@ Safety, because the diagram source comes from a model or a user:
   ``base-uri``/``form-action`` to ``'none'``;
 * D3 is either loaded from a pinned jsDelivr URL with a Subresource Integrity hash, or
   inlined from the copy vendored in this package (offline, about 280 KB larger).
+
+The shared interactivity helper (``mcp_core.plugins.interact``) is inlined at the top of the
+page's own script and its stylesheet in the chrome stylesheet, so the same two hashes cover
+them: it adds the zoom buttons, Fit, Reset, Show (legend and containers), Screenshot and
+Export to the toolbar, the keys, the hover tooltip and the MCP App viewer bridge.
 """
 
 from __future__ import annotations
@@ -20,6 +25,8 @@ from functools import cache
 from html import escape
 from importlib.resources import files
 from typing import Any
+
+from mcp_core.plugins.interact import INTERACT_CSS, with_interact
 
 from . import force as force_mod
 from .layout import (
@@ -65,8 +72,30 @@ def json_for_script(data: Any) -> str:
     return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
+#: The helper's controls, restyled to sit in the page's pill toolbar.
+TOOLBAR_CSS = (
+    "header{flex-wrap:wrap}"
+    "header .bar{flex-wrap:wrap;justify-content:flex-end}"
+    "header .ix-bar{gap:2px}"
+    "header .ix-bar button,header .ix-bar summary{font-size:13px;padding:5px 11px;"
+    "background:transparent;border-color:transparent;color:var(--ink)}"
+    "header .ix-bar button:hover,header .ix-bar summary:hover{border-color:var(--accent)}"
+    "header #ix-export>summary{background:var(--primary);color:var(--primary-ink);font-weight:600}"
+    "header .ix-pop{background:var(--button);border-color:var(--pill-line)}"
+    "header .ix-pop button{padding:4px 9px}"
+    ".ix-zoom{font:12px ui-monospace,Menlo,Consolas,monospace;color:var(--soft)}"
+    ".ix-tip .ix-sub{color:var(--soft)}"
+    "body.ix-drag .ix-tip{display:none!important}"
+    ".d3d .legend [data-legend]{cursor:pointer}"
+    ".d3d .legend [aria-pressed=false]{opacity:.4}"
+    ".d3d .ix-collapsed>.group-box{fill-opacity:.02}"
+    "@media(max-width:760px){header .ix-bar button,header .ix-bar summary"
+    "{padding:4px 7px;font-size:12px}}"
+)
+
+
 def _toolbar(kind: str) -> str:
-    """The buttons above the diagram: theme, flow, fit, reset and the Export menu."""
+    """The page's own buttons; the helper adds zoom, Fit, Reset, Show, Screenshot, Export."""
     extra = (
         '<button id="pause" type="button">Pause</button>'
         if kind == "force"
@@ -78,14 +107,7 @@ def _toolbar(kind: str) -> str:
     return (
         '<div class="bar">'
         '<button id="theme" type="button" title="Switch between light and dark">Theme</button>'
-        f"{extra}"
-        '<button id="fit" type="button">Fit</button>'
-        '<button id="reset" type="button">Reset</button>'
-        '<details class="menu"><summary>Export</summary><div class="items">'
-        '<button id="save" type="button">Save SVG</button>'
-        '<button id="png" type="button">Save PNG</button>'
-        '<button id="html" type="button">Save HTML</button>'
-        "</div></details></div>"
+        f"{extra}</div>"
     )
 
 
@@ -100,7 +122,7 @@ def _page(
     hint: str,
     d3_source: str,
 ) -> str:
-    script = "\n".join(runtime)
+    script = with_interact("\n".join(runtime))
     hashes = [f"'sha256-{_sha256_b64(script)}'"]
     if d3_source == "inline":
         d3_js = asset(D3_FILE)
@@ -109,7 +131,7 @@ def _page(
     else:
         hashes.append(D3_CDN_URL)
         d3_tag = f'<script src="{D3_CDN_URL}" integrity="{d3_sri()}" crossorigin="anonymous"></script>'
-    chrome, diagram = chrome_css(), diagram_css()
+    chrome, diagram = chrome_css() + INTERACT_CSS + TOOLBAR_CSS, diagram_css()
     csp = (
         "default-src 'none'; "
         f"script-src {' '.join(hashes)}; "
@@ -126,9 +148,6 @@ def _page(
         f'<style id="diagram-css">{diagram}</style></head>'
         f"<body><header><h1>{heading}</h1>{_toolbar(kind)}</header>"
         f"<main>{svg}"
-        '<div class="zoom bar"><button id="zout" type="button" title="Zoom out">−</button>'
-        '<output id="zlevel">100%</output>'
-        '<button id="zin" type="button" title="Zoom in">+</button></div>'
         f'<div class="hint">{escape(hint)}</div>'
         # the detail card a click opens; filled with textContent by common.js
         '<aside id="details" class="details" hidden aria-live="polite">'
@@ -141,7 +160,6 @@ def _page(
         '<p id="d-note" class="d-note"></p>'
         '<div id="d-links" class="d-links"></div>'
         "</aside></main>"
-        '<div id="tip" role="tooltip"></div>'
         '<output id="selection-status" class="sr-only" aria-live="polite"></output>'
         f'<script type="application/json" id="spec">{json_for_script(data)}</script>'
         '<script type="application/json" id="svg-export-css">'
@@ -149,6 +167,7 @@ def _page(
             {"light": static_diagram_css("light"), "dark": static_diagram_css("dark")}
         )
         + "</script>"
+        # the page's own script stays the last element of <body> (the helper's contract)
         f"{d3_tag}<script>{script}</script></body></html>\n"
     )
 
@@ -238,7 +257,7 @@ def force_page(
         kind="force",
         svg=force_mod.force_svg(model, spec, page=True),
         data=data,
-        runtime=[asset("common.js"), asset("force.js")],
+        runtime=[asset("common.js"), asset("labels.js"), asset("force.js")],
         hint="Scroll to zoom, drag the background to pan, drag a node to pin it, double-click to release",
         d3_source=d3_source,
     )

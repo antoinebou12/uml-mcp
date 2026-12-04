@@ -9,6 +9,7 @@ browser binary.
 
 from __future__ import annotations
 
+import base64
 import glob
 import itertools
 import json
@@ -110,10 +111,10 @@ def open_page(browser, request):
         context.close()
 
 
-def choose_export(page, button: str) -> None:
-    """Export is a menu: open it, then pick Save SVG, Save PNG or Save HTML."""
-    page.click("details.menu summary")
-    page.click(button)
+def choose_export(page, fmt: str) -> None:
+    """Export is the shared helper's menu: open it, then pick SVG, PNG or HTML."""
+    page.click("#ix-export summary")
+    page.click(f"#ix-{fmt}")
 
 
 @pytest.mark.parametrize("automatic", [False, True])
@@ -153,7 +154,7 @@ def test_commerce_containers_route_and_survive_html_export(
     live = measure(page)
     assert not live["through"] and not live["overlaps"]
     with page.expect_download() as download:
-        choose_export(page, "#html")
+        choose_export(page, "html")
     saved = tmp_path / "saved.html"
     download.value.save_as(saved)
     again, reopen_errors = open_page(saved)
@@ -231,11 +232,11 @@ def test_focus_selection_zoom_and_background_clear(commerce_page):
     canvas = page.locator("#diagram").bounding_box()
     assert canvas["x"] < box["x"] < canvas["x"] + canvas["width"]
     assert canvas["y"] < box["y"] < canvas["y"] + canvas["height"]
-    page.click("#fit")
+    page.click("#ix-fit")
     page.wait_for_timeout(350)
     page.locator("#diagram").click(position={"x": 4, "y": 4})
     assert page.locator(".connection-overlay path").count() == 0
-    page.locator('g.group[data-id="data"] text').dblclick()
+    page.locator('g.group[data-id="data"] text.t-group').dblclick()
     page.wait_for_timeout(350)
     assert page.get_attribute('g.group[data-id="data"]', "aria-pressed") == "true"
     assert page.locator(".connection-overlay path").count() == 5
@@ -263,7 +264,7 @@ def test_physics_keeps_nodes_inside_fixed_containers_and_resets(commerce_page):
     )
     assert_contained(page, before["groups"])
     assert not measure(page)["overlaps"] and not measure(page)["through"]
-    page.click("#reset")
+    page.click("#ix-reset")
     page.wait_for_timeout(350)
     assert page.get_attribute("#physics", "aria-pressed") == "false"
     assert sorted(measure(page)["rects"], key=lambda n: n["id"]) == sorted(
@@ -280,7 +281,7 @@ def test_selected_physics_export_reopens_without_transient_overlay(
     page.locator('g.group[data-id="data"]').focus()
     page.keyboard.press("Enter")
     with page.expect_download() as download:
-        choose_export(page, "#html")
+        choose_export(page, "html")
     saved = tmp_path / "physics.html"
     download.value.save_as(saved)
     live = measure(page)
@@ -291,7 +292,7 @@ def test_selected_physics_export_reopens_without_transient_overlay(
     assert again.locator("svg.hl,.selected").count() == 0
     assert again.locator("#focus").is_disabled()
     with page.expect_download() as svg_download:
-        choose_export(page, "#save")
+        choose_export(page, "svg")
     svg_path = tmp_path / "physics.svg"
     svg_download.value.save_as(svg_path)
     svg = ET.fromstring(svg_path.read_text(encoding="utf-8"))
@@ -415,16 +416,16 @@ def test_wheel_zoom_and_background_drag_pan(open_page, dtype: str) -> None:
 def test_toolbar_zoom_fit_and_keys(open_page, dtype: str) -> None:
     page, _ = open_page(f"{dtype}.html")
     k0 = viewport_transform(page)[2]  # the page opens fitted to its frame
-    page.click("#zin")
+    page.click("#ix-zin")
     page.wait_for_timeout(350)
     assert viewport_transform(page)[2] > k0 * 1.2
-    page.click("#zout")
+    page.click("#ix-zout")
     page.wait_for_timeout(350)
     assert viewport_transform(page)[2] == pytest.approx(k0, abs=0.05)
     page.keyboard.press("+")
     page.wait_for_timeout(200)
     assert viewport_transform(page)[2] > k0 * 1.2
-    page.click("#fit")
+    page.click("#ix-fit")
     page.wait_for_timeout(500)
     _, _, fitted = viewport_transform(page)
     assert 0.1 < fitted <= 4
@@ -444,7 +445,7 @@ def drag_to(page, node_id: str, x: float, y: float) -> None:
 
 
 def reset_view(page) -> None:
-    page.click("#reset")
+    page.click("#ix-reset")
     page.wait_for_timeout(450)
 
 
@@ -506,7 +507,7 @@ def test_many_drags_never_cause_a_collision(open_page, dtype: str) -> None:
         now = measure(page)
         assert now["overlaps"] == [], (index, victim, now["overlaps"])
         assert now["through"] == [], (index, victim, now["through"])
-        page.click("#fit")  # keep every box reachable for the next drag
+        page.click("#ix-fit")  # keep every box reachable for the next drag
         page.wait_for_timeout(450)
 
 
@@ -555,13 +556,14 @@ def test_hovering_a_box_highlights_its_arrows_and_shows_a_tooltip(open_page) -> 
     lit = page.locator("g.edge.on")
     assert lit.count() == 3  # api->orders, orders->db and orders->queue
     assert page.locator("g.node.on").count() >= 3
-    assert (
-        "Orders" in page.inner_text("#tip")
-        and page.get_attribute("#tip", "class") == "show"
-    )
+    # the shared helper's tooltip, from the node's data-ix-label / data-ix-info
+    assert page.is_visible("#ix-tip") and page.inner_text("#ix-tip b") == "Orders"
+    assert "Lambda" in page.inner_text("#ix-tip")
+    assert page.locator('[data-ix-from="orders"].ix-rel').count() == 2
     page.mouse.move(5, 300)
     page.wait_for_timeout(150)
     assert page.locator("svg.hl").count() == 0 and page.locator(".on").count() == 0
+    assert page.is_hidden("#ix-tip")
 
 
 def test_reset_puts_the_diagram_back(open_page) -> None:
@@ -569,7 +571,7 @@ def test_reset_puts_the_diagram_back(open_page) -> None:
     start = {r["id"]: (r["x"], r["y"]) for r in measure(page)["rects"]}
     drag(page, 'g.node[data-id="db"] rect.card', 150, 150)
     page.mouse.wheel(0, -300)
-    page.click("#reset")
+    page.click("#ix-reset")
     page.wait_for_timeout(500)
     assert {r["id"]: (r["x"], r["y"]) for r in measure(page)["rects"]} == start
     assert viewport_transform(page) == (0.0, 0.0, 1.0)
@@ -609,7 +611,7 @@ def test_save_svg_downloads_a_standalone_picture(
     page, _ = open_page(f"{dtype}.html")
     page.mouse.wheel(0, -300)  # zoomed in: the export must not carry the zoom
     with page.expect_download() as info:
-        choose_export(page, "#save")
+        choose_export(page, "svg")
     target = tmp_path / info.value.suggested_filename
     info.value.save_as(target)
     assert target.suffix == ".svg"
@@ -632,13 +634,13 @@ def test_save_html_keeps_the_current_layout(open_page, tmp_path, dtype: str) -> 
     live = measure(page)
     page.mouse.wheel(0, -400)  # the export is always opened unzoomed
     with page.expect_download() as info:
-        choose_export(page, "#html")
+        choose_export(page, "html")
     exported = tmp_path / info.value.suggested_filename
     info.value.save_as(exported)
     text = exported.read_text(encoding="utf-8")
 
     assert exported.suffix == ".html" and text.startswith("<!doctype html>")
-    assert "Content-Security-Policy" in text and "Save HTML" in text
+    assert "Content-Security-Policy" in text and "UmlInteract.create" in text
     markup = text.split("<script", 1)[0]
     assert not re.search(r"<[a-zA-Z]+\s[^>]*\bstyle=", markup)  # a CSP would drop them
     assert "data-ready" not in markup and 'class="viewport" transform' not in markup
@@ -689,7 +691,7 @@ def test_exports_grow_to_include_boxes_dragged_off_the_canvas(
         )
 
     with page.expect_download() as info:
-        choose_export(page, "#save")
+        choose_export(page, "svg")
     svg_file = tmp_path / info.value.suggested_filename
     info.value.save_as(svg_file)
     root = ET.fromstring(svg_file.read_text(encoding="utf-8"))
@@ -700,7 +702,7 @@ def test_exports_grow_to_include_boxes_dragged_off_the_canvas(
     )
 
     with page.expect_download() as info:
-        choose_export(page, "#html")
+        choose_export(page, "html")
     html_file = tmp_path / info.value.suggested_filename
     info.value.save_as(html_file)
     reopened, problems = open_page(html_file)
@@ -719,7 +721,7 @@ def test_save_html_keeps_pinned_force_nodes_pinned(open_page, tmp_path) -> None:
     drag(page, "g.node:nth-of-type(4) circle.f-node", 140, 80)
     pinned_id = page.locator("g.node.pinned").first.get_attribute("data-id")
     with page.expect_download() as info:
-        choose_export(page, "#html")
+        choose_export(page, "html")
     exported = tmp_path / info.value.suggested_filename
     info.value.save_as(exported)
     spec = spec_of(exported.read_text(encoding="utf-8"))
@@ -871,13 +873,13 @@ def test_save_png_downloads_the_picture_at_twice_the_size(
 ) -> None:
     page, _ = open_page(f"{dtype}.html")
     with page.expect_download() as info:
-        choose_export(page, "#png")
+        choose_export(page, "png")
     png = tmp_path / info.value.suggested_filename
     info.value.save_as(png)
     data = png.read_bytes()
     width, height = png_size(data)
     with page.expect_download() as info:
-        choose_export(page, "#save")
+        choose_export(page, "svg")
     svg = tmp_path / info.value.suggested_filename
     info.value.save_as(svg)
     root = ET.fromstring(svg.read_text(encoding="utf-8"))
@@ -893,7 +895,7 @@ def test_the_png_shows_the_diagram_not_a_blank_canvas(
 ) -> None:
     page, _ = open_page("d3_architecture.html")
     with page.expect_download() as info:
-        choose_export(page, "#png")
+        choose_export(page, "png")
     png = tmp_path / "out.png"
     info.value.save_as(png)
     probe = browser.new_page()
@@ -918,13 +920,13 @@ def test_the_zoom_level_and_the_dotted_canvas_follow_the_zoom(
 ) -> None:
     page, _ = open_page(f"{dtype}.html")
     k0 = viewport_transform(page)[2]  # the page opens fitted to its frame
-    assert page.inner_text("#zlevel") == f"{round(k0 * 100)}%"
+    assert page.inner_text("#ix-zoomval") == f"{round(k0 * 100)}%"
     box = page.locator(SVG_SELECTOR[dtype]).bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.wheel(0, -400)
     page.wait_for_timeout(300)
     _x, _y, k = viewport_transform(page)
-    assert page.inner_text("#zlevel") == f"{round(k * 100)}%" and k > k0
+    assert page.inner_text("#ix-zoomval") == f"{round(k * 100)}%" and k > k0
     transform = page.get_attribute("g.viewport", "transform")
     assert (
         page.get_attribute("pattern#dots", "patternTransform") == transform
@@ -972,7 +974,7 @@ def test_labels_keep_clear_of_the_boxes_while_dragging(open_page) -> None:
             }"""
         )
         assert overlaps == [], (node, overlaps)
-        page.click("#fit")
+        page.click("#ix-fit")
         page.wait_for_timeout(400)
 
 
@@ -1066,3 +1068,316 @@ def test_embedded_docs_link_asks_the_host(browser, tmp_path) -> None:
         ]
     finally:
         context.close()
+
+
+# ------------------------------------------------- the shared interactivity helper
+def hidden(page, selector: str) -> bool:
+    return "ix-hidden" in (page.get_attribute(selector, "class") or "")
+
+
+@pytest.mark.parametrize("dtype", ALL)
+def test_the_shared_controls_replace_the_old_ones(open_page, dtype: str) -> None:
+    page, problems = open_page(f"{dtype}.html")
+    for control in ("#ix-zin", "#ix-zout", "#ix-fit", "#ix-reset", "#ix-shot"):
+        assert page.is_visible(control), control
+    assert page.is_visible("#ix-show summary") and page.is_visible("#ix-export summary")
+    # one set of controls: the page's own zoom bar, Fit, Reset and Export menu are gone
+    for old in ("#zin", "#zout", "#zlevel", "#fit", "#reset", "details.menu", "#tip"):
+        assert page.locator(old).count() == 0, old
+    assert page.locator("#theme").count() == 1  # the page's own controls stay
+    k0 = viewport_transform(page)[2]
+    page.keyboard.press("=")
+    page.wait_for_timeout(300)
+    assert viewport_transform(page)[2] == pytest.approx(k0 * 1.25, rel=0.01)
+    assert page.inner_text("#ix-zoomval") == f"{round(k0 * 125)}%"
+    page.keyboard.press("-")
+    page.wait_for_timeout(300)
+    assert viewport_transform(page)[2] == pytest.approx(k0, rel=0.01)
+    page.keyboard.press("0")
+    page.wait_for_timeout(400)
+    assert page.evaluate("__ix.scale") == pytest.approx(viewport_transform(page)[2])
+    assert problems == []
+
+
+def test_architecture_legend_hides_a_category_without_dangling_arrows(
+    open_page,
+) -> None:
+    page, problems = open_page("d3_architecture.html")
+    entry = page.locator('g.legend [data-legend="backend"]')
+    assert entry.get_attribute("aria-pressed") == "true"
+    entry.click()
+    assert entry.get_attribute("aria-pressed") == "false"
+    for node in ("orders", "mail"):
+        assert hidden(page, f'g.node[data-id="{node}"]') and not page.is_visible(
+            f'g.node[data-id="{node}"] rect.card'
+        )
+    assert not hidden(page, 'g.node[data-id="db"]')
+    # every arrow that touches a hidden box goes with it, its label included
+    for pair in (
+        ("api", "orders"),
+        ("orders", "db"),
+        ("orders", "queue"),
+        ("queue", "mail"),
+    ):
+        assert hidden(page, f'g.edge[data-from="{pair[0]}"][data-to="{pair[1]}"]'), pair
+    assert not hidden(page, 'g.edge[data-from="users"]')
+    page.click("#ix-show summary")
+    menu = page.locator('#ix-show button[data-ix-key="backend"]')
+    assert (
+        menu.get_attribute("aria-pressed") == "false" and "Compute" in menu.inner_text()
+    )
+    assert "1 off" in page.inner_text("#ix-show summary")
+    page.click("#ix-showall")
+    assert not hidden(page, 'g.node[data-id="orders"]')
+    assert entry.get_attribute("aria-pressed") == "true"
+    assert problems == []
+
+
+def test_force_legend_hides_a_group(open_page) -> None:
+    page, problems = open_page("d3_force.html")
+    page.locator('g.legend [data-legend="data"]').click()
+    assert hidden(page, 'g.node[data-id="db"]') and hidden(
+        page, 'g.node[data-id="queue"]'
+    )
+    assert hidden(page, 'line.f-link[data-ix-from="orders"][data-ix-to="queue"]')
+    # a link's separate label element hides with it
+    assert hidden(page, 'text.t-llabel[data-ix-from="orders"][data-ix-to="queue"]')
+    assert not hidden(page, 'text.t-llabel[data-ix-from="gateway"]')
+    page.keyboard.press("Escape")
+    page.click("#ix-reset")
+    assert not hidden(page, 'g.node[data-id="db"]')
+    assert problems == []
+
+
+def test_containers_collapse_and_expand(open_page) -> None:
+    page, problems = open_page("d3_architecture.html")
+    fold = page.locator('g.ix-fold[data-ix-fold="private"]')
+    assert fold.get_attribute("aria-expanded") == "true"
+    fold.click()
+    assert fold.get_attribute("aria-expanded") == "false"
+    assert fold.locator("text").text_content() == "+4"
+    for node in ("orders", "db", "queue", "mail"):
+        assert hidden(page, f'g.node[data-id="{node}"]'), node
+    assert not hidden(page, 'g.node[data-id="api"]')
+    assert hidden(page, 'g.edge[data-from="api"][data-to="orders"]')
+    assert not hidden(page, 'g.group[data-id="private"]')  # the box stays, collapsed
+    # the parent collapses its sub-container too, and the Show menu lists every container
+    page.locator('g.ix-fold[data-ix-fold="region"]').click()
+    assert hidden(page, 'g.group[data-id="vpc"]') and hidden(
+        page, 'g.node[data-id="api"]'
+    )
+    page.click("#ix-show summary")
+    assert page.locator("#ix-show button[data-ix-fold]").count() == 3
+    page.click('#ix-show button[data-ix-fold="region"]')
+    assert not hidden(page, 'g.node[data-id="api"]') and hidden(
+        page, 'g.node[data-id="db"]'
+    )
+    page.click("#ix-showall")
+    assert not hidden(page, 'g.node[data-id="db"]')
+    # a dragged box drags its container's corner button along with it
+    drag(page, 'g.node[data-id="mail"] rect.card', 120, 0)
+    box = page.locator('g.group[data-id="private"] rect.group-box')
+    right = float(box.get_attribute("x")) + float(box.get_attribute("width"))
+    t = page.get_attribute('g.ix-fold[data-ix-fold="private"]', "transform")
+    assert float(grab(r"translate\(([-\d.]+)", t).group(1)) == pytest.approx(right - 30)
+    assert problems == []
+
+
+def test_hovering_an_arrow_or_a_force_node_shows_its_details(open_page) -> None:
+    page, _ = open_page("d3_architecture.html")
+    page.hover('g.edge[data-from="orders"][data-to="db"] g.edge-label text')
+    assert "Orders → Orders table" in page.inner_text("#ix-tip")
+    force, problems = open_page("d3_force.html")
+    force.hover('g.node[data-id="orders"] circle.f-node')
+    assert force.inner_text("#ix-tip b") == "Orders" and "backend" in force.inner_text(
+        "#ix-tip"
+    )
+    lit = force.evaluate(
+        "[...document.querySelectorAll('.ix-rel')].map(e => e.dataset.ixNode || e.dataset.ixFrom + '>' + e.dataset.ixTo)"
+    )
+    assert {"gateway", "db", "queue", "gateway>orders", "orders>queue"} <= set(lit)
+    assert problems == []
+
+
+def test_hidden_items_stay_out_of_the_pictures(open_page, tmp_path) -> None:
+    page, problems = open_page("d3_architecture.html")
+    page.locator('g.legend [data-legend="database"]').click()
+    with page.expect_download() as info:
+        choose_export(page, "svg")
+    target = tmp_path / info.value.suggested_filename
+    info.value.save_as(target)
+    text = target.read_text(encoding="utf-8")
+    root = ET.fromstring(text)
+    assert target.name == "Orders-service-on-AWS.svg"
+    assert "Orders table" not in "".join(root.itertext())
+    assert "ix-fold" not in text and "ix-hidden" not in text and "style=" not in text
+    assert problems == []
+
+
+@pytest.mark.parametrize("dtype", ALL)
+def test_screenshot_is_the_current_view(open_page, tmp_path, dtype: str) -> None:
+    page, problems = open_page(f"{dtype}.html")
+    page.click("#ix-zin")
+    page.wait_for_timeout(300)
+    svg = page.evaluate("__ix.viewSvgText()")
+    root = ET.fromstring(svg)
+    canvas = page.locator(SVG_SELECTOR[dtype]).bounding_box()
+    assert float(root.attrib["width"]) == pytest.approx(canvas["width"], abs=1)
+    assert float(root.attrib["height"]) == pytest.approx(canvas["height"], abs=1)
+    # the zoom stays: the viewport keeps its transform and the view is the visible part
+    assert re.search(r'class="viewport"[^>]*transform=', svg)
+    with page.expect_download() as info:
+        page.click("#ix-shot")
+    assert info.value.suggested_filename.endswith("-view.png")
+    shot = tmp_path / "view.png"
+    info.value.save_as(shot)
+    width, height = png_size(shot.read_bytes())
+    assert (width, height) == (round(canvas["width"]) * 2, round(canvas["height"]) * 2)
+    assert problems == []
+
+
+def test_exported_html_reopens_with_the_hidden_state_and_the_view(
+    open_page, tmp_path
+) -> None:
+    page, problems = open_page("d3_architecture.html")
+    page.locator('g.ix-fold[data-ix-fold="private"]').click()
+    page.locator('g.legend [data-legend="external"]').click()
+    page.click("#ix-zin")
+    page.wait_for_timeout(300)
+    zoom = page.inner_text("#ix-zoomval")
+    with page.expect_download() as info:
+        choose_export(page, "html")
+    assert info.value.suggested_filename == "Orders-service-on-AWS.html"
+    saved = tmp_path / "saved.html"
+    info.value.save_as(saved)
+    text = saved.read_text(encoding="utf-8")
+    assert text.count('id="ix-state"') == 1 and 'class="ix-bar' not in text
+    again, reopen_problems = open_page(saved)
+    assert hidden(again, 'g.node[data-id="db"]') and hidden(
+        again, 'g.node[data-id="users"]'
+    )
+    assert (
+        again.get_attribute('g.ix-fold[data-ix-fold="private"]', "aria-expanded")
+        == "false"
+    )
+    assert (
+        again.get_attribute('g.legend [data-legend="external"]', "aria-pressed")
+        == "false"
+    )
+    assert again.inner_text("#ix-zoomval") == zoom
+    # every control still works, and one set of them (no copy of the old toolbar)
+    assert again.locator(".ix-bar").count() == 1
+    again.click("#ix-show summary")
+    again.click('#ix-show button[data-ix-fold="private"]')
+    assert not hidden(again, 'g.node[data-id="db"]')
+    again.click("#ix-reset")
+    assert not hidden(again, 'g.node[data-id="users"]')
+    assert again.evaluate("__ix.htmlText()").count('id="ix-state"') == 1
+    assert problems == reopen_problems == []
+
+
+def test_page_in_a_frame_has_one_bridge_and_hands_exports_to_the_host(
+    browser, mcp_report
+) -> None:
+    html = (Path(mcp_report["pages_dir"]) / "d3_architecture.html").read_text(
+        encoding="utf-8"
+    )
+    host = (
+        "<!doctype html><body style='margin:0'><iframe id='f' sandbox='allow-scripts' "
+        "style='width:1000px;height:640px;border:0'></iframe>"
+        "<script>window.got=[];addEventListener('message',e=>{window.got.push(e.data);"
+        "if(e.data.type==='uml-mcp/plugin-ready'){f.contentWindow.postMessage({type:'uml-mcp/plugin-bridge-ready'},'*');"
+        "['svg','png','html','view'].forEach(x=>f.contentWindow.postMessage({type:'uml-mcp/plugin-export',format:x},'*'));}});"
+        "document.getElementById('f').srcdoc="
+        + json.dumps(html).replace("</", "<\\/")
+        + ";</script></body>"
+    )
+    context = browser.new_context(viewport={"width": 1040, "height": 680})
+    try:
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.set_content(host)
+        page.wait_for_function(
+            "window.got.filter(m => m.type === 'uml-mcp/plugin-download').length >= 4",
+            timeout=15000,
+        )
+        page.wait_for_timeout(500)
+        got = page.evaluate("window.got")
+        assert [m["type"] for m in got].count("uml-mcp/plugin-ready") == 1
+        downloads = {
+            m["filename"]: m for m in got if m["type"] == "uml-mcp/plugin-download"
+        }
+        assert set(downloads) == {
+            "Orders-service-on-AWS.svg",
+            "Orders-service-on-AWS.png",
+            "Orders-service-on-AWS.html",
+            "Orders-service-on-AWS-view.png",
+        }
+        assert base64.b64decode(
+            downloads["Orders-service-on-AWS.svg"]["blob"]
+        ).startswith(b"<svg")
+        assert base64.b64decode(
+            downloads["Orders-service-on-AWS-view.png"]["blob"]
+        ).startswith(b"\x89PNG")
+        assert b"ix-state" in base64.b64decode(
+            downloads["Orders-service-on-AWS.html"]["blob"]
+        )
+        assert errors == []
+    finally:
+        context.close()
+
+
+LABEL_CLEARANCE = """
+() => {
+  const svg = document.querySelector('#graph'), m = svg.getScreenCTM();
+  const pt = (x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+  const circles = [...document.querySelectorAll('circle.f-node')].map(c => {
+    const [x, y] = pt(+c.getAttribute('cx'), +c.getAttribute('cy'));
+    return {x, y, r: +c.getAttribute('r') * m.a, id: c.parentNode.dataset.id};
+  });
+  const captions = [...document.querySelectorAll('text.t-flabel')].map(t => t.getBoundingClientRect());
+  const links = [...document.querySelectorAll('line.f-link')].map(l => ({
+    a: pt(+l.getAttribute('x1'), +l.getAttribute('y1')), b: pt(+l.getAttribute('x2'), +l.getAttribute('y2')),
+    key: l.dataset.ixFrom + '>' + l.dataset.ixTo}));
+  const labels = [...document.querySelectorAll('text.t-llabel')].map(t => ({
+    r: t.getBoundingClientRect(), key: t.dataset.ixFrom + '>' + t.dataset.ixTo, text: t.textContent}));
+  const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const crosses = (s, r) => {
+    for (let i = 0; i <= 200; i++) {
+      const x = s.a[0] + (s.b[0] - s.a[0]) * i / 200, y = s.a[1] + (s.b[1] - s.a[1]) * i / 200;
+      if (x > r.left && x < r.right && y > r.top && y < r.bottom) return true;
+    }
+    return false;
+  };
+  const problems = [];
+  labels.forEach((l, i) => {
+    circles.forEach(c => {
+      const qx = Math.min(Math.max(c.x, l.r.left), l.r.right), qy = Math.min(Math.max(c.y, l.r.top), l.r.bottom);
+      if ((qx - c.x) ** 2 + (qy - c.y) ** 2 < c.r * c.r) problems.push(l.text + ' on node ' + c.id);
+    });
+    captions.forEach((c, j) => { if (meet(l.r, c)) problems.push(l.text + ' on caption ' + j); });
+    labels.forEach((o, j) => { if (j > i && meet(l.r, o.r)) problems.push(l.text + ' on label ' + o.text); });
+    links.forEach(s => { if (s.key !== l.key && crosses(s, l.r)) problems.push(l.text + ' on link ' + s.key); });
+  });
+  return problems;
+}
+"""
+
+
+def test_force_link_labels_keep_clear_once_the_graph_settles(open_page) -> None:
+    page, problems = open_page("d3_force.html")
+    page.wait_for_selector("body[data-sim=settled]", timeout=15000)
+    assert page.locator("text.t-llabel").count() == 3
+    assert page.evaluate(LABEL_CLEARANCE) == []
+    # after a node is dragged onto a label's spot, the labels move clear again
+    x, y = centre(page, 'text.t-llabel[data-ix-to="queue"]')
+    gx, gy = centre(page, 'g.node[data-id="auth"] circle.f-node')
+    page.mouse.move(gx, gy)
+    page.mouse.down()
+    page.mouse.move(x, y, steps=12)
+    page.mouse.up()
+    page.evaluate("document.body.removeAttribute('data-sim')")
+    page.wait_for_selector("body[data-sim=settled]", timeout=15000)
+    assert page.evaluate(LABEL_CLEARANCE) == []
+    assert problems == []

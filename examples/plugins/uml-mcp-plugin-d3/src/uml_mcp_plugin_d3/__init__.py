@@ -66,8 +66,13 @@ class D3Renderer:
         "inspect",
         "story",
         "overlays",
+        "hide",
+        "hover",
+        "screenshot",
+        "export",
     )
-    _ARCH_FEATURES: tuple[str, ...] = _D3_FEATURES + ("drilldown", "trace")
+    # containers collapse (the force graph has groups only as legend categories)
+    _ARCH_FEATURES: tuple[str, ...] = _D3_FEATURES + ("collapse", "drilldown", "trace")
 
     def __init__(self) -> None:
         self.d3_source = "cdn"

@@ -1,7 +1,7 @@
 # uml-mcp-plugin-d3
 
 Interactive [D3.js](https://d3js.org) diagrams for [UML-MCP](https://github.com/antoinebou12/uml-mcp).
-Each type renders to a standalone **HTML** page (zoom, pan, drag, "Save HTML") or a static
+Each type renders to a standalone **HTML** page (zoom, pan, drag, hide and collapse, hover details, screenshot and an interactive HTML export) or a static
 **SVG**, locally, with no network calls beyond the pinned D3 script.
 
 | Diagram type | What it draws |

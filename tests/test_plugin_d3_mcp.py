@@ -69,7 +69,7 @@ def test_html_comes_back_as_a_standalone_page(mcp_report, dtype: str) -> None:
     page = (Path(mcp_report["pages_dir"]) / f"{dtype}.html").read_text(encoding="utf-8")
     assert page.startswith("<!doctype html>") and "Content-Security-Policy" in page
     assert '<script type="application/json" id="spec">' in page
-    assert all(label in page for label in ("Save HTML", "Save SVG", "Save PNG"))
+    assert "UmlInteract.create" in page  # the shared controls, exports included
     assert 'class="d3d ' in page and "Legend" in page  # the shared look and its legend
     # the offline setting reached the plugin through plugins.settings.d3
     assert "https://cdn.jsdelivr.net" not in page and got["bytes"] > 250_000
@@ -154,6 +154,7 @@ def test_the_plugin_package_ships_everything_it_loads() -> None:
         "bounds.js",
         "common.js",
         "force.js",
+        "labels.js",
         "router.js",
         "d3.v7.9.0.min.js",
         "d3.LICENSE",

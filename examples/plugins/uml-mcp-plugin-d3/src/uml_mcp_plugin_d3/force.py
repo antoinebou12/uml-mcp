@@ -12,6 +12,8 @@ import math
 from dataclasses import dataclass
 from html import escape
 
+from mcp_core.plugins.interact import ix_attrs
+
 from .layout import mono_width
 from .spec import ForceSpec
 from .svg import canvas_svg, root_open
@@ -21,6 +23,159 @@ from .theme import CATEGORIES
 SIMULATE_UP_TO = 150
 MARGIN = 70
 LEGEND_W = 200
+
+# ------------------------------------------------------------------ link labels
+#: A link label's box: the text width plus this on each side, and this tall.
+LABEL_PAD = 3.0
+LABEL_H = 14.0
+#: Where along its link a label may sit (the middle first), and on which side of it:
+#: 0 is on the line (the text halo breaks it), +-1 just clear of it, +-2 and +-3 further out.
+LABEL_TS = (0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8)
+LABEL_SIDES = (0, 1, -1, 2, -2, 3, -3)
+#: Above this much work (labels x obstacles) labels stay at their link's middle: the
+#: search is quadratic and a huge graph is unreadable at that density anyway.
+LABEL_BUDGET = 100_000
+
+Rect = tuple[float, float, float, float]
+
+
+def caption_rect(x: float, y: float, r: float, width: float) -> Rect:
+    """The box of a node's caption, drawn centred under its circle."""
+    return (x - width / 2 - 2, y + r + 3, width + 4, 15.0)
+
+
+def _rects_meet(a: Rect, b: Rect) -> bool:
+    return (
+        a[0] < b[0] + b[2]
+        and b[0] < a[0] + a[2]
+        and a[1] < b[1] + b[3]
+        and b[1] < a[1] + a[3]
+    )
+
+
+def _circle_meets(cx: float, cy: float, r: float, rect: Rect) -> bool:
+    qx = min(max(cx, rect[0]), rect[0] + rect[2])
+    qy = min(max(cy, rect[1]), rect[1] + rect[3])
+    return (qx - cx) * (qx - cx) + (qy - cy) * (qy - cy) < r * r
+
+
+def segment_meets(seg: Rect, rect: Rect) -> bool:
+    """Whether the segment ``(x1, y1, x2, y2)`` crosses the box (Liang-Barsky clipping)."""
+    x1, y1, x2, y2 = seg
+    dx, dy = x2 - x1, y2 - y1
+    t0, t1 = 0.0, 1.0
+    for p, q in (
+        (-dx, x1 - rect[0]),
+        (dx, rect[0] + rect[2] - x1),
+        (-dy, y1 - rect[1]),
+        (dy, rect[1] + rect[3] - y1),
+    ):
+        if p == 0:
+            if q < 0:
+                return False
+            continue
+        r = q / p
+        if p < 0:
+            if r > t1:
+                return False
+            t0 = max(t0, r)
+        else:
+            if r < t0:
+                return False
+            t1 = min(t1, r)
+    return t0 < t1
+
+
+def place_link_labels(
+    nodes: list[dict], links: list[dict]
+) -> list[tuple[float, float, int, int] | None]:
+    """Where each link's label goes: ``(x, y, t index, side index)``, or None without one.
+
+    ``nodes`` carry ``x``, ``y``, ``r`` and ``cw`` (caption width); ``links`` carry ``a`` and
+    ``b`` (node indexes) and ``w`` (label width, 0 for none). A label tries the spots along
+    its link (``LABEL_TS``) on the line, then beside it (``LABEL_SIDES``), and takes the
+    first whose box meets no circle, caption, other link or other label; when none is
+    clear, the one meeting the fewest. Labels are placed in order, then a label that still
+    meets something is placed again against all the others (twice), so an early label
+    makes room for a later one. ``place`` in labels.js is the browser's twin.
+    """
+    circles = [(n["x"], n["y"], n["r"] + 2) for n in nodes]
+    captions = [caption_rect(n["x"], n["y"], n["r"], n["cw"]) for n in nodes]
+    segs = [
+        (nodes[k["a"]]["x"], nodes[k["a"]]["y"], nodes[k["b"]]["x"], nodes[k["b"]]["y"])
+        for k in links
+    ]
+    labelled = sum(1 for k in links if k["w"])
+    search = labelled * (len(nodes) + len(links)) <= LABEL_BUDGET
+    rects: list[Rect | None] = [None] * len(links)
+    out: list[tuple[float, float, int, int] | None] = [None] * len(links)
+
+    def score(i: int, rect: Rect) -> int:
+        found = sum(1 for c in circles if _circle_meets(c[0], c[1], c[2], rect))
+        found += sum(1 for c in captions if _rects_meet(c, rect))
+        found += sum(
+            1 for j, seg in enumerate(segs) if j != i and segment_meets(seg, rect)
+        )
+        found += sum(
+            1
+            for j, other in enumerate(rects)
+            if j != i and other is not None and _rects_meet(other, rect)
+        )
+        return found
+
+    def place(i: int) -> None:
+        ax, ay, bx, by = segs[i]
+        dx, dy = bx - ax, by - ay
+        length = math.sqrt(dx * dx + dy * dy) or 1.0
+        nx, ny = -dy / length, dx / length
+        bw, bh = links[i]["w"] + 2 * LABEL_PAD, LABEL_H
+        step = abs(nx) * bw / 2 + abs(ny) * bh / 2 + 2
+        best: tuple[float, float, int, int] = (ax + dx * 0.5, ay + dy * 0.5, 0, 0)
+        best_rect: Rect = (best[0] - bw / 2, best[1] - bh / 2, bw, bh)
+        best_score = -1
+        for si, side in enumerate(LABEL_SIDES if search else (0,)):
+            for ti, t in enumerate(LABEL_TS if search else (0.5,)):
+                cx = ax + dx * t + nx * step * side
+                cy = ay + dy * t + ny * step * side
+                rect = (cx - bw / 2, cy - bh / 2, bw, bh)
+                found = score(i, rect) if search else 0
+                if best_score < 0 or found < best_score:
+                    best, best_rect, best_score = (cx, cy, ti, si), rect, found
+                if found == 0:
+                    break
+            if best_score == 0:
+                break
+        out[i], rects[i] = best, best_rect
+
+    for i, link in enumerate(links):
+        if link["w"]:
+            place(i)
+    if search:
+        for _ in range(2):
+            for i, rect in enumerate(rects):
+                if rect is not None and score(i, rect) > 0:
+                    place(i)
+    return out
+
+
+def label_inputs(
+    model_nodes: list[dict], model_links: list[dict]
+) -> tuple[list[dict], list[dict]]:
+    """The inputs of :func:`place_link_labels` for a model's nodes and links."""
+    index = {n["id"]: i for i, n in enumerate(model_nodes)}
+    nodes = [
+        {"x": n["x"], "y": n["y"], "r": n["r"], "cw": mono_width(n["label"], 11)}
+        for n in model_nodes
+    ]
+    links = [
+        {
+            "a": index[k["source"]],
+            "b": index[k["target"]],
+            "w": mono_width(k["label"], 10) if k["label"] else 0,
+        }
+        for k in model_links
+    ]
+    return nodes, links
 
 
 @dataclass
@@ -249,27 +404,42 @@ def force_svg(model: ForceModel, spec: ForceSpec, *, page: bool = False) -> str:
         tx = b["x"] - dxl / dist * (b["r"] + (3 if spec.directed else 0))
         ty = b["y"] - dyl / dist * (b["r"] + (3 if spec.directed else 0))
         marker = ' marker-end="url(#arrow)"' if spec.directed else ""
+        ix = (
+            ix_attrs(from_=link["source"], to=link["target"], label=link["label"])
+            if page
+            else ""
+        )
         parts.append(
-            f'<line class="f-link" data-source="{escape(link["source"], quote=True)}" '
+            f'<line class="f-link"{ix} data-source="{escape(link["source"], quote=True)}" '
             f'data-target="{escape(link["target"], quote=True)}" x1="{_fmt(a["x"])}" '
             f'y1="{_fmt(a["y"])}" x2="{_fmt(tx)}" y2="{_fmt(ty)}" '
             f'stroke-width="{_fmt(1 + min(float(link["value"]), 6) * 0.5)}"{marker}/>'
         )
     parts.append("</g>")
     parts.append('<g class="link-labels">')
-    for link in model.links:
-        if not link["label"]:
+    spots = place_link_labels(*label_inputs(model.nodes, model.links))
+    for link, spot in zip(model.links, spots, strict=True):
+        if not link["label"] or spot is None:
             continue
-        a, b = by_id[link["source"]], by_id[link["target"]]
+        ix = ix_attrs(from_=link["source"], to=link["target"]) if page else ""
+        # the text's middle sits on the spot (10px type: the baseline 3.5 below it)
         parts.append(
-            f'<text class="t-llabel" x="{_fmt((a["x"] + b["x"]) / 2)}" '
-            f'y="{_fmt((a["y"] + b["y"]) / 2 - 4)}">{escape(link["label"])}</text>'
+            f'<text class="t-llabel"{ix} x="{_fmt(spot[0])}" '
+            f'y="{_fmt(spot[1] + 3.5)}">{escape(link["label"])}</text>'
         )
     parts.append("</g>")
     parts.append('<g class="nodes">')
     for node in model.nodes:
+        info = "\n".join(
+            line for line in (node["group"], node.get("sub", ""), node["note"]) if line
+        )
+        ix = (
+            ix_attrs(node=node["id"], cat=node["group"], label=node["label"], info=info)
+            if page
+            else ""
+        )
         parts.append(
-            f'<g class="node cat-{node["category"]}" data-id="{escape(node["id"], quote=True)}">'
+            f'<g class="node cat-{node["category"]}" data-id="{escape(node["id"], quote=True)}"{ix}>'
             f'<circle class="f-mask" cx="{_fmt(node["x"])}" cy="{_fmt(node["y"])}" '
             f'r="{_fmt(node["r"])}"/>'
             f'<circle class="f-node" cx="{_fmt(node["x"])}" cy="{_fmt(node["y"])}" '
@@ -289,7 +459,8 @@ def force_svg(model: ForceModel, spec: ForceSpec, *, page: bool = False) -> str:
             y = 24 + i * 22
             name = item["name"]
             parts.append(
-                f'<g class="cat-{item["category"]}"><circle class="swatch" cx="6" cy="{y - 4}" r="6"/>'
+                f'<g class="cat-{item["category"]}" data-legend="{escape(name, quote=True)}">'
+                f'<circle class="swatch" cx="6" cy="{y - 4}" r="6"/>'
                 f'<text class="t-legend" x="20" y="{y}">{escape(name)}</text>'
                 f'<text class="t-count" x="{_fmt(20 + mono_width(name, 11) + 6)}" y="{y}">'
                 f"{item['count']}</text></g>"
