@@ -405,7 +405,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
       <select id="relation" aria-label="Relationship"><option value="->">Message</option><option value="-->">Reply</option></select>
       <input id="toNode" aria-label="To" placeholder="To" required maxlength="64" pattern="[A-Za-z_][A-Za-z0-9_]*" title="Use a name such as API or Order_Service">
       <input id="edgeLabel" aria-label="Label" placeholder="Label (optional)" maxlength="120">
-      <button class="btn" type="submit">Add connection</button>
+      <button class="btn" id="addConnection" type="button">Add connection</button>
     </form>
     <textarea id="sourceEdit" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Diagram source"></textarea>
     <div id="sourceBar">
@@ -1440,6 +1440,10 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
       items = [withArgs(data, 0)];
     }
     renderItem();
+    if (lastArgs && !lastArgs.code && items.length === 1 && items[0].code &&
+        lastArgs.diagram_type === items[0].diagram_type && !$("builder").hidden) {
+      setView("source");
+    }
   }
 
   function rememberInput(args) {
@@ -1601,8 +1605,15 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
   $("revertBtn").addEventListener("click", function () {
     syncSource();
   });
-  $("builder").addEventListener("submit", function(event) {
-    event.preventDefault();
+  // MCP Apps sandboxes can disallow form submission before the submit event fires.
+  $("builder").addEventListener("keydown", function(event) {
+    if (event.key === "Enter" && event.target.tagName === "INPUT" && !event.isComposing) {
+      event.preventDefault();
+      $("addConnection").click();
+    }
+  });
+  $("addConnection").addEventListener("click", function() {
+    if (!$("builder").reportValidity()) return;
     var label = $("edgeLabel").value.trim();
     var edge = [$("fromNode").value, $("relation").value, $("toNode").value].join(" ");
     if (label) edge += " : " + label;

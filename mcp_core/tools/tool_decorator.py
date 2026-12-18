@@ -342,8 +342,9 @@ def _as_mcp_tool_result(tool_name: str, result: Any) -> Any:
             else "Render response prepared for the MCP App."
         )
         summary = (
-            f"{status} Check the viewer for the result, source, links and downloads. "
-            "Confirm briefly; repeat the diagram or source only if requested."
+            f"{status} The host controls whether the viewer appears. "
+            "If it is missing, offer the returned playground link when available. "
+            "Repeat the diagram or source only if requested."
         )
     content: list[Any] = [TextContent(type="text", text=summary)]
     mime_type = str(result.get("mime_type") or "").lower()

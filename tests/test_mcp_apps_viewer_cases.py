@@ -89,7 +89,8 @@ class Host:
     def __init__(self, browser: Any, caps: dict[str, Any], responses: dict[str, Any]):
         self.page = browser.new_page(viewport={"width": 900, "height": 1100})
         self.page.set_content(
-            "<iframe title='Diagram' style='width:860px;height:1000px'></iframe>"
+            "<iframe title='Diagram' sandbox='allow-scripts allow-same-origin allow-downloads' "
+            "style='width:860px;height:1000px'></iframe>"
         )
         self.page.evaluate(HOST, [diagram_viewer_html(), caps, responses])
         self.frame = self.page.frame_locator("iframe")
@@ -373,6 +374,21 @@ def test_source_tab_checks_then_renders_edited_source(browser: Any) -> None:
     (context,) = host.wait_calls("ui/update-model-context")
     assert edited in context["params"]["content"][0]["text"]
     assert context["params"]["structuredContent"]["diagram_type"] == "mermaid"
+
+
+def test_sequence_starter_opens_editor_without_a_tab_click(browser):
+    host = Host(browser, TOOLS, {})
+    host.send(
+        "ui/notifications/tool-input", {"arguments": {"diagram_type": "sequence"}}
+    )
+    host.send(
+        "ui/notifications/tool-result",
+        _svg_result(
+            "Starter", diagram_type="sequence", code="@startuml\nA -> B\n@enduml"
+        ),
+    )
+    host.expect(host.frame.locator("#builder")).to_be_visible()
+    host.expect(host.frame.locator("#sourceEdit")).to_be_focused()
 
 
 def test_builder_connects_classes_and_exports_draft(browser):

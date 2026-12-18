@@ -397,7 +397,7 @@ def generate_uml(
 
 @mcp_tool(
     description=(
-        "Render inline or open the interactive diagram builder. Omit code for a starter template. "
+        "Render MCP ImageContent or open the interactive diagram builder. Omit code for a starter template. "
         "Returns content_base64, mime_type, render and playground links. "
         "Fetches bytes even under URL-only. Large images use a PNG thumbnail in MCP Apps."
     ),
