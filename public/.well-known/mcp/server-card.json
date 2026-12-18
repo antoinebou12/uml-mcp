@@ -95,7 +95,7 @@
     },
     {
       "name": "generate_uml_image",
-      "description": "Render a diagram as MCP ImageContent for chat with a bounded inline preview. Returns content_base64, mime_type, render and playground links. Fetches bytes even under URL-only. Large images use a PNG thumbnail in MCP Apps.",
+      "description": "Render inline or open the interactive diagram builder. Omit code for a starter template. Returns content_base64, mime_type, render and playground links. Fetches bytes even under URL-only. Large images use a PNG thumbnail in MCP Apps.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -121,8 +121,7 @@
           }
         },
         "required": [
-          "diagram_type",
-          "code"
+          "diagram_type"
         ]
       },
       "annotations": {
@@ -238,7 +237,7 @@
     },
     {
       "name": "download_diagram",
-      "description": "Download source, SVG, PNG, PDF or HTML chunks. Repeat sha256 on follow-ups.",
+      "description": "Download source or rendered file chunks. Repeat sha256 on follow-ups.",
       "inputSchema": {
         "type": "object",
         "properties": {
