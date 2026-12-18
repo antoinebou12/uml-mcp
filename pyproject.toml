@@ -16,7 +16,7 @@ dependencies = [
     "pydantic>=2.14.0,<3",
     "pydantic-core>=2.50.0,<3",
     "rich==15.0.0",
-    "httpx>=0.28.0,<0.29",
+    "httpx>=0.29,<0.30",
     "typer==0.29.3",
     "tqdm>=4.66.0,<5",
     "python-multipart==0.0.34",
