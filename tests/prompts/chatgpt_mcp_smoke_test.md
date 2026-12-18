@@ -201,3 +201,16 @@ visible labels or working downloads. Uninspected cases remain UNVERIFIED.
 Paste that acceptance prompt in its own message. The 15-type plugin sweep is
 [all interactive plugins](all_interactive_plugins_smoke_test.md) and has its own
 eight-call plan. Do not paste it into the same message as this smoke test.
+
+## Class editor in chat
+
+```text
+Call generate_uml_image with diagram_type="class" and editable=true. Use
+"edit:class" if the client has the older tool signature. Start with class Paper.
+Add Reviewer with +review() and connect Reviewer to Paper with the label reviews.
+Hide the controls. Download the source and SVG. Confirm both include Reviewer
+and reviews. Undo the relationship and confirm Reviewer remains. Call the tool
+again with diagram_type="class" and no editable option. Expect a preview.
+Report whether the editor appeared in the chat client. A successful tool response
+alone does not confirm that the client displayed the app.
+```

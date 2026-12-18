@@ -34,7 +34,15 @@ MERMAID_ENGINE = EngineHealth(
 )
 
 
-def _http_timeout() -> httpx.Timeout:
+# Leave room in the viewer's 30s RPC window for fallback and file delivery.
+def _attempt_timeout(force_fetch: bool) -> float:
+    limit = float(MCP_SETTINGS.max_render_seconds)
+    return min(7.0, limit) if force_fetch else limit
+
+
+def _http_timeout(force_fetch: bool = False) -> httpx.Timeout:
+    if force_fetch:
+        return httpx.Timeout(_attempt_timeout(True), connect=2.0, pool=1.0, write=2.0)
     r = float(MCP_SETTINGS.max_render_seconds)
     return httpx.Timeout(connect=3.0, read=r, write=10.0, pool=5.0)
 
@@ -354,6 +362,8 @@ def _generate_diagram_plantuml_jar(
     output_format: str,
     output_dir: str | None,
     scale: float,
+    *,
+    force_fetch: bool = False,
 ) -> dict[str, Any]:
     """Render with a local ``plantuml.jar`` (offline / privacy-friendly)."""
     from tools.kroki.plantuml_jar import JAR_OUTPUT_FORMATS, render_plantuml_jar
@@ -368,7 +378,7 @@ def _generate_diagram_plantuml_jar(
         fmt,
         jar_path=MCP_SETTINGS.plantuml_jar_path or None,
         java_path=MCP_SETTINGS.java_path or None,
-        timeout=float(MCP_SETTINGS.max_render_seconds),
+        timeout=_attempt_timeout(force_fetch),
     )
     content = _maybe_scale_svg(content, fmt, scale)
     encoded, playground = _plantuml_playground_for(code)
@@ -411,7 +421,12 @@ def _generate_diagram_plantuml_fallback(
     ):
         try:
             return _generate_diagram_plantuml_jar(
-                diagram_type, code, output_format, output_dir, scale
+                diagram_type,
+                code,
+                output_format,
+                output_dir,
+                scale,
+                force_fetch=force_fetch,
             )
         except Exception as jar_error:  # noqa: BLE001 - fall through to HTTP server
             logger.warning(
@@ -440,7 +455,7 @@ def _generate_diagram_plantuml_fallback(
             "source": "plantuml_server",
         }
 
-    response = httpx.get(url, timeout=_http_timeout())
+    response = httpx.get(url, timeout=_http_timeout(force_fetch))
     response.raise_for_status()
     content = _maybe_scale_svg(response.content, output_format, scale)
 
@@ -496,7 +511,7 @@ def _generate_diagram_mermaid_fallback(
             "source": "mermaid_ink",
         }
 
-    response = httpx.get(url, timeout=_http_timeout())
+    response = httpx.get(url, timeout=_http_timeout(force_fetch))
     response.raise_for_status()
     content = response.content
 
@@ -539,11 +554,11 @@ def try_kroki_render(
     filename_prefix = f"{ctx.diagram_type}_{datetime.datetime.now(datetime.UTC).strftime('%Y%m%d%H%M%S')}"
 
     # Mermaid often times out on public Kroki; fail fast so mermaid.ink can run.
-    kroki_timeout: float | None = None
+    kroki_timeout: float | None = _attempt_timeout(True) if ctx.force_fetch else None
     if ctx.backend_type == "mermaid":
         kroki_timeout = min(
             float(MCP_SETTINGS.kroki_mermaid_timeout_seconds),
-            float(MCP_SETTINGS.max_render_seconds),
+            _attempt_timeout(ctx.force_fetch),
         )
 
     breaker_on = _breaker_applies(ctx)

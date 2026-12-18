@@ -75,10 +75,10 @@ const send=msg=>frame.contentWindow.postMessage({jsonrpc:'2.0',...msg},'*');
 let serial=0,session,version='2025-11-25',generation=0;
 async function rpc(method,params,notify=false) {
   const id=++serial;
-  const headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream'};
+  const headers={'X-UML-MCP-Viewer':'1','Content-Type':'application/json',Accept:'application/json, text/event-stream'};
   if(session)headers['Mcp-Session-Id']=session;
   if(method!=='initialize')headers['MCP-Protocol-Version']=version;
-  const response=await fetch('/mcp',{method:'POST',headers,
+  const response=await fetch('/mcp',{method:'POST',headers,signal:AbortSignal.timeout(28000),
     body:JSON.stringify({jsonrpc:'2.0',method,params,...(notify?{}:{id})})});
   if(!response.ok)throw Error('MCP '+response.status+' '+response.statusText);
   if(notify)return;
@@ -92,7 +92,7 @@ async function rpc(method,params,notify=false) {
   return packet.result;
 }
 async function connect() {
-  const hello=await rpc('initialize',{protocolVersion:version,capabilities:{},
+  const hello=await rpc('initialize',{protocolVersion:version,capabilities:{extensions:{'io.modelcontextprotocol/ui':{mimeTypes:['text/html;profile=mcp-app']}}},
     clientInfo:{name:'uml-mcp-browser',version:'1'}});
   version=hello.protocolVersion;
   await rpc('notifications/initialized',{},true);

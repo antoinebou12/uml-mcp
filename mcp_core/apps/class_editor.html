@@ -1,0 +1,57 @@
+<div id="class-work" hidden role="tabpanel" aria-labelledby="tabDiagram">
+  <div class="viz-row">
+    <button class="btn" id="toggle">Hide editor</button
+    ><button class="btn" id="mode">Relationships</button
+    ><button class="btn btn-ghost" id="undo">Undo</button>
+  </div>
+  <div id="drawing"></div>
+  <div id="controls">
+    <div class="viz-controls">
+      <label class="form-label"
+        >Class<select class="form-select" id="pick"></select
+      ></label>
+      <label class="form-label"
+        >Name<input
+          class="form-control"
+          id="name"
+          placeholder="Reviewer"
+          maxlength="64"
+      /></label>
+      <label class="form-label"
+        >Members (one per line)<textarea
+          class="form-control"
+          rows="1"
+          id="members"
+          placeholder="+name: String"
+        ></textarea>
+      </label>
+      <div class="viz-row">
+        <button class="btn" id="add">Add class</button
+        ><button class="btn btn-ghost" id="remove">Delete class</button>
+      </div>
+    </div>
+    <div id="relationships" hidden>
+      <div class="viz-controls">
+        <label class="form-label"
+          >From<select class="form-select" id="from"></select
+        ></label>
+        <label class="form-label"
+          >To<select class="form-select" id="to"></select
+        ></label>
+        <label class="form-label"
+          >Relationship<select class="form-select" id="kind"></select
+        ></label>
+        <label class="form-label"
+          >Label<input
+            class="form-control"
+            id="label"
+            placeholder="reviews"
+            maxlength="18"
+        /></label>
+        <button class="btn" id="connect">Add relationship</button>
+      </div>
+      <div id="edges"></div>
+    </div>
+    <div class="text-destructive text-small" role="alert"></div>
+  </div>
+</div>

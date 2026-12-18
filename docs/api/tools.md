@@ -84,7 +84,12 @@ The default view is the diagram. Set `editable=true` only when the user asks to 
 Omit `code` to start from a template. Call `generate_uml_image(diagram_type="sequence", editable=True)`
 in an MCP Apps host with tool access, enter two participant
 names and a message, then choose **Add connection**. For `class`, choose a
-relationship instead. Edit the source to rename or remove elements.
+relationship instead. In MCP Apps, editable class diagrams open with compact
+class controls. Select **Relationships** to add or remove connections and
+**Hide editor** to collapse the controls. **Download** exports the current
+draft locally through the host. Basic class diagrams open without waiting
+for an external renderer. For advanced PlantUML syntax, use **Source** and
+**Re-render**. Image-only clients continue to receive rendered previews.
 Press Ctrl+Enter to render before downloading the current preview.
 Switch to **Diagram** to hide the editor and back to **Source** to resume a draft.
 Other types, including enabled plugins, use their own source syntax.

@@ -460,6 +460,24 @@ def generate_uml_image(
         return theme_resolved
     theme = cast(str | None, theme_resolved)
 
+    # Apps can draw and export a class draft without a network render.
+    # Image-only clients still need the standard inline image response.
+    if editable and diagram_type == "class" and not theme and scale == 1:
+        from .tool_decorator import MAX_VIEWER_SOURCE_CHARS, _client_uses_apps
+
+        if len(code) <= MAX_VIEWER_SOURCE_CHARS and _client_uses_apps():
+            draft = GenerateUMLInput(
+                diagram_type=diagram_type, code=code, output_format=output_format
+            )
+            return {
+                "diagram_type": diagram_type,
+                "code": draft.code,
+                "editable": True,
+                "success": True,
+                "source": "class_editor",
+                "output_format": draft.output_format,
+            }
+
     result = generate_from_request(
         DiagramRequest(
             diagram_type=diagram_type,

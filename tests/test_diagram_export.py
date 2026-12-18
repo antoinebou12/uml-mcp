@@ -289,3 +289,37 @@ def test_plugin_html_downloads_are_the_plugins_own_interactive_pages():
         assert _download_all(diagram_type, spec.example, "html") == native, diagram_type
         checked += 1
     assert checked >= 6
+
+
+def test_inline_render_reserves_time_for_fallback(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from mcp_core.core import diagram_rendering as rendering
+
+    monkeypatch.setattr(rendering.MCP_SETTINGS, "max_render_seconds", 30)
+    client = MagicMock()
+    client.generate_diagram.side_effect = TimeoutError()
+    ctx = rendering.DiagramRenderContext(
+        "class", "plantuml", "class Order", "svg", None, None, 1.0, force_fetch=True
+    )
+    rendering.try_kroki_render(ctx, kroki_client=client)
+    assert client.generate_diagram.call_args.kwargs["timeout"] == 7
+    assert rendering._http_timeout(True).read == 7
+    assert rendering._http_timeout().read == 30
+    monkeypatch.setattr(rendering.MCP_SETTINGS, "max_render_seconds", 2)
+    assert rendering._http_timeout(True).read == 2
+
+
+def test_editable_class_only_skips_render_in_apps(monkeypatch):
+    from mcp_core.tools import diagram_tools, tool_decorator
+
+    monkeypatch.setattr(tool_decorator, "_client_uses_apps", lambda: True)
+    monkeypatch.setattr(
+        diagram_tools, "generate_from_request", lambda req: {"source": "image"}
+    )
+    draft = diagram_tools.generate_uml_image("edit:class")
+    assert draft["source"] == "class_editor"
+    assert draft["editable"] and "class Car" in draft["code"]
+    assert diagram_tools.generate_uml_image("class")["source"] == "image"
+    monkeypatch.setattr(tool_decorator, "_client_uses_apps", lambda: False)
+    assert diagram_tools.generate_uml_image("edit:class")["source"] == "image"

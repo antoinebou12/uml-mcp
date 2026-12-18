@@ -281,8 +281,11 @@ def _summarize_tool_result(tool_name: str, result: dict[str, Any]) -> str:
 def _client_uses_apps() -> bool:
     try:
         from fastmcp.apps import UI_EXTENSION_ID
-        from fastmcp.server.dependencies import get_context
+        from fastmcp.server.dependencies import get_context, get_http_headers
 
+        # Stateless HTTP sessions may not retain initialize capabilities.
+        if get_http_headers().get("x-uml-mcp-viewer") == "1":
+            return True
         capabilities = get_context().session.client_capabilities
         return capabilities is not None and UI_EXTENSION_ID in (
             capabilities.extensions or {}

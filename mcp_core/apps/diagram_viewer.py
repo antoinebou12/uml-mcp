@@ -14,6 +14,7 @@ import logging
 import os
 import re
 from ipaddress import ip_address
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -296,12 +297,34 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
   #toolbar .sep { width: 1px; height: 16px; background: var(--border); margin: 0 4px; }
   #zoomLabel { min-width: 3.4em; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
 
+  #class-work {
+    --background:var(--bg); --foreground:var(--fg);
+    --viz-series-1:var(--accent); --viz-series-2:var(--ok);
+    font-size:12px;
+  }
+  #class-work .viz-row, #class-work .viz-controls {
+    display:flex; gap:5px; flex-wrap:wrap; align-items:end;
+  }
+  #class-work .viz-row { align-items:center; }
+  #class-work #relationships .form-label:has(#kind) { flex-basis:135px; }
+  #class-work #members { min-height:30px; }
+  body:has(#class-work:not([hidden])) :is(#openUrl,#openPlay,#meta) { display:none; }
+  #class-work .form-label { flex:1 1 90px; min-width:0; }
+  #class-work :is(input,textarea,select) {
+    display:block; width:100%; min-width:0; height:30px; font:inherit; color:inherit;
+    background-color:var(--surface); border:1px solid var(--border); border-radius:5px;
+  }
+  #class-work :is(input,textarea) { padding:5px; }
+  #class-work textarea { resize:vertical; }
+  #class-work #drawing svg { display:block; }
+  #class-work #edges { margin-top:5px; overflow-wrap:anywhere; }
+  #class-work [role=alert] { color:var(--danger); }
   /* Source editor. */
   #builder { display: flex; flex-wrap: wrap; gap: 6px; }
   #builder input { min-width: 0; flex: 1 1 90px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; color: inherit; background: transparent; }
   #sourcePane { display: grid; gap: 8px; }
   #sourceEdit {
-    width: 100%; height: var(--frame-h); min-height: 220px; resize: vertical;
+    width: 100%; height: 135px; min-height: 80px; resize: vertical;
     padding: 12px; border-radius: var(--radius); border: 1px solid var(--border);
     background: var(--surface); color: var(--fg); font: 12.5px/1.5 var(--mono); tab-size: 2;
     /* Coding fonts turn --> and ==> into arrows; show the characters as typed. */
@@ -385,6 +408,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     <button type="button" role="tab" id="tabDiagram" aria-controls="stage" aria-selected="true">Diagram</button>
     <button type="button" role="tab" id="tabSource" aria-controls="sourcePane" aria-selected="false" tabindex="-1">Source<span class="count" id="issueCount" hidden></span></button>
   </div>
+  __CLASS_EDITOR_HTML__
   <div id="stage" role="tabpanel" aria-labelledby="tabDiagram">
     <div id="frame" aria-label="Diagram canvas">
       <div class="empty"><div class="skeleton"></div><div>Waiting for a diagram from the host…</div></div>
@@ -872,7 +896,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
       REROW.className = "";
       return;
     }
-    loadFullPreview(item);
+    if (item.source !== "class_editor" && !(item.editable && item.diagram_type === "class" && !item.inline_omitted)) loadFullPreview(item);
     $("retryPreview").hidden = !item._fullError || !can("serverTools");
     if (item.diagram_type) {
       TYPE_BADGE.textContent = String(item.diagram_type);
@@ -881,6 +905,12 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     syncSource();
     updateRerenderRow();
     updateGallery();
+    if (item.source === "class_editor" && item.editable && item.diagram_type === "class") {
+      showEmpty("Use Source to edit advanced PlantUML and re-render.");
+      showLinks(item);
+      setStatus("Editor ready", "ok");
+      return;
+    }
     if (isFailed(item)) {
       renderNotice(item, {
         error: true,
@@ -1126,6 +1156,11 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     DOWNLOAD_BTN.disabled = true;
     try {
       var format = $("exportFormat").value;
+      if (!$("class-work").hidden) {
+        await classEditor.exportClass(format);
+        setStatus("Download requested","ok");
+        return;
+      }
       if (pluginFrame && pluginFrame.dataset.exports === "ready" && SOURCE_EDIT.value === item.code &&
           ["svg", "png", "html", "view"].indexOf(format) >= 0) {
         pluginFrame.contentWindow.postMessage({type:"uml-mcp/plugin-export",format:format}, "*");
@@ -1185,6 +1220,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     });
   }
 
+  __CLASS_EDITOR_JS__
   // ------------------------------------------------------------ source tab
 
   function setView(next) {
@@ -1193,7 +1229,18 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     TAB_SOURCE.setAttribute("aria-selected", view === "source" ? "true" : "false");
     TAB_DIAGRAM.tabIndex = view === "diagram" ? 0 : -1;
     TAB_SOURCE.tabIndex = view === "source" ? 0 : -1;
-    STAGE.hidden = view !== "diagram";
+    var building = classEditor.sync();
+    STAGE.hidden = view !== "diagram" || building;
+    TAB_DIAGRAM.textContent = building ? "Class editor" : "Diagram";
+    TAB_DIAGRAM.setAttribute("aria-controls", building ? "class-work" : "stage");
+    if (building) {
+      DOWNLOAD_BTN.hidden = $("exportFormat").hidden = false;
+      if ($("exportFormat").value === "current") $("exportFormat").value = "svg";
+      Array.from($("exportFormat").options).forEach(function(o) {
+        o.disabled = ["tsx","view"].includes(o.value);
+      });
+      if ($("exportFormat").selectedOptions[0].disabled) $("exportFormat").value = "svg";
+    } else if (items[current]) showLinks(items[current]);
     SOURCE_PANE.hidden = view !== "source";
     if (view === "diagram" && media() && fitMode !== "manual") {
       if (fitMode === "fit") fitDiagram(); else autoFit();
@@ -1362,7 +1409,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
           ? { error: textOf(result) || "Render failed", success: false }
           : extractStructured(result) || {};
         if (items[idx] !== item) return;
-        items[idx] = Object.assign({ index: item.index }, args, data, { _previewTried: true, _requestedFormat: args.output_format });
+        items[idx] = Object.assign({ index: item.index, editable: item.editable }, args, data, { _previewTried: true, _requestedFormat: args.output_format });
         if (item._draft != null && item._draft !== args.code) items[idx]._draft = item._draft;
         // The source the user sent is the truth (a bounded result may omit it).
         items[idx].code = args.code;
@@ -1444,7 +1491,9 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     renderItem();
     var editing = items.length === 1 && items[0].code && can("serverTools") &&
       (items[0].editable === true || (lastArgs && lastArgs.editable === true));
-    setView(editing ? "source" : "diagram");
+    if (editing) items[0].editable = true;
+    setView(editing && items[0].diagram_type !== "class" ? "source" : "diagram");
+    if (items[0].diagram_type === "class" && items[0].editable && $("class-work").hidden && items[0].code) setView("source");
     lastArgs = null;
   }
 
@@ -1784,7 +1833,18 @@ def _viewer_data() -> dict[str, Any]:
 def diagram_viewer_html() -> str:
     """Return the Apps HTML document (no CDN, inline script only)."""
     payload = json.dumps(_viewer_data(), separators=(",", ":")).replace("</", "<\\/")
-    return _DIAGRAM_VIEWER_HTML.replace(_THEME_DATA_PLACEHOLDER, payload)
+    assets = Path(__file__).parent
+    return (
+        _DIAGRAM_VIEWER_HTML.replace(
+            "__CLASS_EDITOR_HTML__",
+            (assets / "class_editor.html").read_text(encoding="utf-8"),
+        )
+        .replace(
+            "__CLASS_EDITOR_JS__",
+            (assets / "class_editor.js").read_text(encoding="utf-8"),
+        )
+        .replace(_THEME_DATA_PLACEHOLDER, payload)
+    )
 
 
 def diagram_viewer_app_config() -> Any:

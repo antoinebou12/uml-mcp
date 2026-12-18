@@ -824,3 +824,60 @@ def test_mermaid_foreignobject_labels_survive_app_sanitization(browser):
     )
     host.expect(host.frame.locator("#frame svg text")).to_have_text("Processing")
     host.expect(host.frame.locator("#frame foreignObject")).to_have_count(0)
+
+
+def test_compact_class_editor_exports_without_renderer(browser):
+    host = Host(browser, {**TOOLS, "downloadFile": {}}, {})
+    frame = host.frame
+    host.send(
+        "ui/notifications/tool-result",
+        {
+            "structuredContent": {
+                "diagram_type": "class",
+                "source": "class_editor",
+                "editable": True,
+                "success": True,
+                "code": "@startuml\nclass Paper\n@enduml",
+            }
+        },
+    )
+    host.expect(frame.locator("#class-work")).to_be_visible()
+    frame.locator("#name").fill("Reviewer")
+    frame.locator("#members").fill("+review()")
+    frame.locator("#add").click()
+    frame.locator("#mode").click()
+    frame.locator("#from").select_option("Reviewer")
+    frame.locator("#to").select_option("Paper")
+    frame.locator("#label").fill("reviews")
+    frame.locator("#connect").click()
+    frame.locator("#toggle").click()
+    host.expect(frame.locator("#controls")).to_be_hidden()
+    for i, fmt in enumerate(
+        ["source", "svg", "png", "pdf", "jpeg", "html", "base64", "txt"], 1
+    ):
+        frame.locator("#exportFormat").select_option(fmt)
+        frame.locator("#downloadBtn").click()
+        resource = host.wait_calls("ui/download-file", i)[-1]["params"]["contents"][0][
+            "resource"
+        ]
+        content = base64.b64decode(resource["blob"])
+        assert content
+        if fmt == "source":
+            assert b"Reviewer --> Paper : reviews" in content
+        if fmt == "svg":
+            assert b"+review()" in content
+    assert not host.calls("tools/call")
+    frame.locator("#undo").click()
+    frame.locator("#tabSource").click()
+    assert "reviews" not in frame.locator("#sourceEdit").input_value()
+
+
+def test_complex_class_preserves_source(browser):
+    host = Host(browser, TOOLS, {})
+    code = "@startuml\ninterface Reader\nclass Book implements Reader\n@enduml"
+    host.send(
+        "ui/notifications/tool-result",
+        _svg_result("Classes", diagram_type="class", editable=True, code=code),
+    )
+    host.expect(host.frame.locator("#class-work")).to_be_hidden()
+    host.expect(host.frame.locator("#sourceEdit")).to_have_value(code)
