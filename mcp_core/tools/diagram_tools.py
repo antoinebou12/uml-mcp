@@ -397,9 +397,8 @@ def generate_uml(
 
 @mcp_tool(
     description=(
-        "Render MCP ImageContent or open the interactive diagram builder. Omit code for a starter template. "
-        "Returns content_base64, mime_type, render and playground links. "
-        "Fetches bytes even under URL-only. Large images use a PNG thumbnail in MCP Apps."
+        "Render MCP ImageContent with a bounded preview and links. "
+        "Only for explicit editing requests set editable=true. Omit code for a template."
     ),
     category="uml",
     example="generate_uml_image('mermaid', 'graph TD; A-->B;', 'png')",
@@ -413,12 +412,14 @@ def generate_uml_image(
     output_format: str = "png",
     theme: str | None = None,
     scale: float = 1.0,
+    editable: bool = False,
 ) -> dict[str, Any] | Any:
     """Generate a diagram and return it as an inline MCP image content block.
 
     Args:
         diagram_type: Catalog key selecting the source language and renderer; discover keys with list_diagram_types.
         code: Source to edit, or omit for a starter template.
+        editable: Open the source editor instead of the preview in MCP Apps.
         output_format: Output format for the inline image; png (default), svg, or jpeg.
         theme: Optional theme: PlantUML name (e.g. cerulean), Mermaid default/dark/forest/neutral/base, D2 default/dark, or light/dark/bw.
         scale: SVG scale factor; ignored unless output_format is svg.
@@ -440,8 +441,10 @@ def generate_uml_image(
         from mcp_core.plugins.loader import plugin_sample
         from tools.kroki.kroki_templates import DiagramTemplates
 
-        code = plugin_sample(diagram_type, "template") or DiagramTemplates.get_template(
-            diagram_type
+        code = (
+            plugin_sample(diagram_type, "template")
+            or plugin_sample(diagram_type, "example")
+            or DiagramTemplates.get_template(diagram_type)
         )
         if not code or code.startswith("# No specific template"):
             return {"error": f"No template for {diagram_type}. Supply code to start."}
@@ -453,7 +456,7 @@ def generate_uml_image(
         return theme_resolved
     theme = cast(str | None, theme_resolved)
 
-    return generate_from_request(
+    result = generate_from_request(
         DiagramRequest(
             diagram_type=diagram_type,
             code=code,
@@ -464,6 +467,9 @@ def generate_uml_image(
             force_fetch=True,
         )
     )
+    if editable and isinstance(result, dict):
+        return {**result, "editable": True}
+    return result
 
 
 @mcp_tool(

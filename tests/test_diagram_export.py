@@ -36,6 +36,8 @@ def test_builder_uses_starter_when_source_omitted(monkeypatch):
         lambda req: {"code": req.code},
     )
     assert "participant User" in generate_uml_image("sequence")["code"]
+    assert not generate_uml_image("sequence").get("editable")
+    assert generate_uml_image("mermaid", editable=True)["editable"] is True
     assert generate_uml_image("class", "class Invoice")["code"] == "class Invoice"
 
 

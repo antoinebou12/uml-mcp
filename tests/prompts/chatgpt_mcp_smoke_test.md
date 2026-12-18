@@ -59,6 +59,19 @@ The test passes only when all of the following are true:
 - the server produced the artifact (the client did not invent the diagram);
 - the final response contains `MCP_SMOKE_TEST: PASS`.
 
+## Preview and editor smoke test
+
+```text
+Use generate_uml_image to show a sequence diagram of Paper calling System and
+System replying to User. Check that the default result is a preview. Then call
+the same tool with the same source and editable=true. In the editor, add
+System -> Cache : Read. Switch to Diagram and back to Source. Confirm that
+the draft still contains Read. Render, then download source and PDF. Verify
+the source includes Read and the PDF opens. Try Mermaid and an enabled plugin
+with editable=true. If this client does not display MCP Apps, report that
+limitation and use the browser builder. Report chat and browser results separately.
+```
+
 ## Batch smoke-test prompt
 
 Use this after the end-to-end test passes:

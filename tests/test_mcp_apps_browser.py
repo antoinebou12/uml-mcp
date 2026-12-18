@@ -90,6 +90,7 @@ def test_viewer_fit_pan_safety_and_rerender_retry() -> None:
             )
 
             # Failures remain retryable rather than permanently hiding the tool.
+            frame.locator("#tabSource").click()
             for calls in (1, 2):
                 frame.locator("#rerenderBtn").click()
                 playwright.expect(frame.locator("#status")).to_contain_text(

@@ -326,7 +326,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     margin-top: 10px; padding: 8px; border: 1px solid var(--border);
     border-radius: var(--radius); background: var(--surface);
   }
-  #rerenderRow.visible { display: flex; }
+  #sourcePane:not([hidden]) + #rerenderRow.visible { display: flex; }
   #rerenderRow label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
   #rerenderRow .grow { flex: 1; }
   select {
@@ -1126,7 +1126,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     DOWNLOAD_BTN.disabled = true;
     try {
       var format = $("exportFormat").value;
-      if (pluginFrame && pluginFrame.dataset.exports === "ready" &&
+      if (pluginFrame && pluginFrame.dataset.exports === "ready" && SOURCE_EDIT.value === item.code &&
           ["svg", "png", "html", "view"].indexOf(format) >= 0) {
         pluginFrame.contentWindow.postMessage({type:"uml-mcp/plugin-export",format:format}, "*");
         setStatus("Preparing " + format.toUpperCase() + " export…", "busy");
@@ -1207,7 +1207,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     var code = item && item.code ? String(item.code) : "";
     TABS.hidden = !code;
     if (!code && view === "source") setView("diagram");
-    SOURCE_EDIT.value = code;
+    SOURCE_EDIT.value = item && item._draft != null ? item._draft : code;
     SOURCE_EDIT.readOnly = !can("serverTools");
     $("builder").hidden = SOURCE_EDIT.readOnly || !item || !["class", "sequence"].includes(item.diagram_type);
     $("builder").reset();
@@ -1340,9 +1340,9 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
       setStatus("Nothing to re-render yet.", true);
       return;
     }
-    var code = SOURCE_EDIT.value || item.code;
+    var code = SOURCE_EDIT.value;
     if (!code) {
-      setStatus("The source was too large to send back; ask the assistant to re-render.", true);
+      setStatus("Enter diagram source to render.", true);
       return;
     }
     var args = {
@@ -1361,12 +1361,14 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
         var data = result && result.isError
           ? { error: textOf(result) || "Render failed", success: false }
           : extractStructured(result) || {};
+        if (items[idx] !== item) return;
         items[idx] = Object.assign({ index: item.index }, args, data, { _previewTried: true, _requestedFormat: args.output_format });
+        if (item._draft != null && item._draft !== args.code) items[idx]._draft = item._draft;
         // The source the user sent is the truth (a bounded result may omit it).
         items[idx].code = args.code;
         if (idx === current) renderItem();
         if (!isFailed(items[idx])) {
-          if (view === "source") setView("diagram");
+          if (idx === current && view === "source" && items[idx]._draft == null) setView("diagram");
           shareContext(items[idx]);
         }
       })
@@ -1440,10 +1442,10 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
       items = [withArgs(data, 0)];
     }
     renderItem();
-    if (lastArgs && !lastArgs.code && items.length === 1 && items[0].code &&
-        lastArgs.diagram_type === items[0].diagram_type && !$("builder").hidden) {
-      setView("source");
-    }
+    var editing = items.length === 1 && items[0].code && can("serverTools") &&
+      (items[0].editable === true || (lastArgs && lastArgs.editable === true));
+    setView(editing ? "source" : "diagram");
+    lastArgs = null;
   }
 
   function rememberInput(args) {
@@ -1456,6 +1458,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     }
     if (args.diagram_type || args.code) {
       lastArgs = {
+        editable: args.editable === true,
         diagram_type: args.diagram_type ? String(args.diagram_type) : "",
         code: args.code ? String(args.code) : "",
         theme: args.theme != null ? String(args.theme) : "",
@@ -1603,8 +1606,13 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
   });
   $("checkBtn").addEventListener("click", checkSource);
   $("revertBtn").addEventListener("click", function () {
+    if (items[current]) delete items[current]._draft;
     syncSource();
   });
+  function rememberDraft() {
+    if (items[current]) items[current]._draft = SOURCE_EDIT.value;
+  }
+  SOURCE_EDIT.addEventListener("input", rememberDraft);
   // MCP Apps sandboxes can disallow form submission before the submit event fires.
   $("builder").addEventListener("keydown", function(event) {
     if (event.key === "Enter" && event.target.tagName === "INPUT" && !event.isComposing) {
@@ -1621,6 +1629,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     if (end < 0) end = SOURCE_EDIT.value.length;
     var prefix = end && SOURCE_EDIT.value[end - 1] !== "\n" ? "\n" : "";
     SOURCE_EDIT.setRangeText(prefix + edge + "\n", end, end, "end");
+    rememberDraft();
     SOURCE_EDIT.focus();
   });
   SOURCE_EDIT.addEventListener("keydown", function (event) {
@@ -1631,6 +1640,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
       event.preventDefault();
       var s = SOURCE_EDIT.selectionStart;
       SOURCE_EDIT.setRangeText("  ", s, SOURCE_EDIT.selectionEnd, "end");
+      rememberDraft();
     }
   });
   [OPEN_URL, OPEN_PLAY].forEach(function (a) {

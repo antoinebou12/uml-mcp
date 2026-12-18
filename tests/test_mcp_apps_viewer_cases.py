@@ -376,10 +376,35 @@ def test_source_tab_checks_then_renders_edited_source(browser: Any) -> None:
     assert context["params"]["structuredContent"]["diagram_type"] == "mermaid"
 
 
+@pytest.mark.parametrize("kind", ["sequence", "mermaid", "d3_architecture"])
+def test_editor_is_opt_in_and_drafts_survive_toggling(browser, kind):
+    host = Host(browser, TOOLS, {})
+    f = host.frame
+    host.send("ui/notifications/tool-input", {"arguments": {"diagram_type": kind}})
+    host.send("ui/notifications/tool-result", _svg_result("Preview", diagram_type=kind))
+    host.expect(f.locator("#stage")).to_be_visible()
+    host.expect(f.locator("#rerenderRow")).to_be_hidden()
+    host.send(
+        "ui/notifications/tool-result",
+        _svg_result("Editor", diagram_type=kind, editable=True),
+    )
+    host.expect(f.locator("#rerenderRow")).to_be_visible()
+    f.locator("#sourceEdit").fill("unsaved changes")
+    f.locator("#tabDiagram").click()
+    host.expect(f.locator("#sourcePane")).to_be_hidden()
+    f.locator("#tabSource").click()
+    host.expect(f.locator("#sourceEdit")).to_have_value("unsaved changes")
+    f.locator("#revertBtn").click()
+    host.expect(f.locator("#sourceEdit")).to_have_value("graph TD; A-->B")
+    host.send("ui/notifications/tool-result", _svg_result("Another preview"))
+    host.expect(f.locator("#sourcePane")).to_be_hidden()
+
+
 def test_sequence_starter_opens_editor_without_a_tab_click(browser):
     host = Host(browser, TOOLS, {})
     host.send(
-        "ui/notifications/tool-input", {"arguments": {"diagram_type": "sequence"}}
+        "ui/notifications/tool-input",
+        {"arguments": {"diagram_type": "sequence", "editable": True}},
     )
     host.send(
         "ui/notifications/tool-result",
@@ -643,6 +668,7 @@ def test_png_to_svg_rerender_keeps_labels_and_new_link(browser):
     host = Host(browser, TOOLS, {"rerender_diagram": result})
     host.send("ui/notifications/tool-result", initial)
     host.expect(host.frame.locator("#frame > img")).to_be_visible()
+    host.frame.locator("#tabSource").click()
     host.frame.locator("#formatSelect").select_option("svg")
     host.frame.locator("#rerenderBtn").click()
     host.expect(host.frame.locator("#frame > svg text")).to_have_text(
@@ -692,6 +718,7 @@ def test_explicit_png_preview_is_not_overridden_by_svg_hydration(browser):
         browser, TOOLS, {"rerender_diagram": png_result, "download_diagram": chunk}
     )
     host.send("ui/notifications/tool-result", _svg_result("Initial SVG"))
+    host.frame.locator("#tabSource").click()
     host.frame.locator("#formatSelect").select_option("png")
     host.frame.locator("#rerenderBtn").click()
     host.expect(host.frame.locator("#frame > img")).to_be_visible()

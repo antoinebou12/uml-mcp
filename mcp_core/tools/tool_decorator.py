@@ -346,6 +346,16 @@ def _as_mcp_tool_result(tool_name: str, result: Any) -> Any:
             "If it is missing, offer the returned playground link when available. "
             "Repeat the diagram or source only if requested."
         )
+    if tool_name == "generate_uml_image" and result.get("editable"):
+        from urllib.parse import quote
+
+        from mcp_core.apps.diagram_viewer import diagram_viewer_domain
+
+        kind = quote(str(result.get("diagram_type") or "sequence"), safe="")
+        summary += (
+            f" Open the starter in a browser: {diagram_viewer_domain()}/builder?type={kind} "
+            "(paste your source to continue editing)."
+        )
     content: list[Any] = [TextContent(type="text", text=summary)]
     mime_type = str(result.get("mime_type") or "").lower()
     image_data = result.get("content_base64")

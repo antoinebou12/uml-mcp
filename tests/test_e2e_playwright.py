@@ -149,6 +149,62 @@ def _result(body: str) -> dict:
     return json.loads(data[-1])
 
 
+def test_webmcp_builder_uses_same_viewer_and_exports_draft(browser, server):
+    page = browser.new_page()
+    page.add_init_script(
+        """Object.defineProperty(document, 'modelContext', {value: {
+          registerTool(tool) { window.registered = tool; }
+        }})"""
+    )
+    try:
+        page.goto(server + "/builder?type=sequence#source=Paper")
+        frame = page.frame_locator("iframe")
+        page.locator("#shared button").wait_for()
+        page.wait_for_function("window.registered?.name === 'generate_uml_image'")
+
+        # Keep this browser test independent of external renderers.
+        def render(route):
+            request = route.request.post_data_json
+            if (
+                request["method"] != "tools/call"
+                or request["params"]["name"] != "generate_uml_image"
+            ):
+                route.continue_()
+                return
+            args = request["params"]["arguments"]
+            route.fulfill(
+                json={
+                    "jsonrpc": "2.0",
+                    "id": request["id"],
+                    "result": {
+                        "structuredContent": {
+                            **args,
+                            "success": True,
+                            "mime_type": "text/plain",
+                            "content_base64": "T0s=",
+                        }
+                    },
+                }
+            )
+
+        page.route("**/mcp", render)
+        page.locator("#shared button").click()
+        editor = frame.locator("#sourceEdit")
+        sync_api.expect(editor).to_have_value("Paper")
+        editor.fill("Paper -> System : Read")
+        frame.locator("#exportFormat").select_option("source")
+        with page.expect_download() as event:
+            frame.locator("#downloadBtn").click()
+        assert event.value.path().read_text() == "Paper -> System : Read"
+        page.evaluate(
+            "registered.execute({diagram_type:'mermaid',code:'graph TD; A-->B'})"
+        )
+        sync_api.expect(editor).to_be_hidden()
+        sync_api.expect(frame.locator("#stage")).to_be_visible()
+    finally:
+        page.close()
+
+
 def test_mcp_endpoint_over_playwright_request(browser, server):
     ctx = browser.new_context()
     api = ctx.request

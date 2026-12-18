@@ -95,7 +95,7 @@
     },
     {
       "name": "generate_uml_image",
-      "description": "Render MCP ImageContent or open the interactive diagram builder. Omit code for a starter template. Returns content_base64, mime_type, render and playground links. Fetches bytes even under URL-only. Large images use a PNG thumbnail in MCP Apps.",
+      "description": "Render MCP ImageContent with a bounded preview and links. Only for explicit editing requests set editable=true. Omit code for a template.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -118,6 +118,10 @@
           "scale": {
             "type": "string",
             "description": "Scale"
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "Editable"
           }
         },
         "required": [

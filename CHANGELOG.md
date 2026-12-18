@@ -9,6 +9,12 @@ No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
 
 ### Added
 
+- `generate_uml_image` opens a preview by default. Pass `editable=true` to
+  start in the editor, or omit `code` for a template. Switch between Diagram
+  and Source without discarding a draft. The browser builder at `/builder`
+  supports WebMCP and the same plugins as the MCP Apps viewer.
+- `download_diagram` adds JPEG, Base64 SVG, renderer-specific text and TSX,
+  and a raster PDF fallback for SVG diagrams. Updated both tool fingerprints.
 - Every interactive diagram page has the same controls, from one shared helper
   (`mcp_core/plugins/interact.py`): zoom buttons, Fit and Reset, drag/wheel/pinch, the `+` `-`
   `0` and Esc keys, a **Show** menu and clickable legends that hide categories and collapse

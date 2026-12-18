@@ -491,14 +491,23 @@ pre.raw {{
 
 def homepage_html() -> str:
     """HTML landing page with discovery links and WebMCP tool registration."""
-    # Inline script: WebMCP / model context — register site tools for capable browsers.
-    script = """
+    from mcp_core.apps.browser_builder import WEBMCP
+
+    script = (
+        WEBMCP
+        + """
 (function () {
-  if (typeof navigator === "undefined" || !navigator.modelContext) return;
-  var provide = navigator.modelContext.provideContext;
-  if (typeof provide !== "function") return;
-  provide({
-    tools: [
+  registerDiagramTools([
+      {
+        name: "open_diagram_builder",
+        description: "Return the browser editor link when the user asks to create or edit a diagram.",
+        inputSchema: {type:"object",properties:{diagram_type:{type:"string"}}},
+        execute: async function(args) {
+          const url = new URL('/builder', location.origin);
+          url.searchParams.set('type', args.diagram_type || 'sequence');
+          return {url:url.href};
+        }
+      },
       {
         name: "generate_uml_url",
         description: "Return a Kroki render URL for a diagram (POST /kroki_encode).",
@@ -536,10 +545,10 @@ def homepage_html() -> str:
           return r.json();
         }
       }
-    ]
-  });
+    ]);
 })();
 """
+    )
     css = _landing_page_css()
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -557,6 +566,7 @@ def homepage_html() -> str:
       <h1>UML Diagram Generator</h1>
       <p>REST API and <strong>Model Context Protocol (MCP)</strong> for UML and diagram generation — PlantUML, Mermaid, D2, Kroki, and more.</p>
       <div class="actions">
+        <a class="btn" href="/builder">Open diagram builder</a>
         <a class="btn" href="{DOCUMENTATION_SITE_URL}">Documentation (MkDocs)</a>
         <a class="btn btn-secondary" href="/docs">Swagger UI</a>
         <a class="btn btn-secondary" href="/redoc">ReDoc</a>

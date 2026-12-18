@@ -86,7 +86,7 @@ async function render(){
  if(!ready||!sel.value)return;
  const id=++generation,diagram_type=sel.value,starter=starters.includes(diagram_type);
  const name=starter?'generate_uml_image':'generate_uml';
- const args=starter?{diagram_type,output_format:'svg'}:{diagram_type,code:sources[diagram_type],output_format:'html'};
+ const args=starter?{diagram_type,output_format:'svg',editable:true}:{diagram_type,code:sources[diagram_type],output_format:'html'};
  post({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{name,arguments:args}});
  try{
   const result=await tool(name,args);
@@ -145,17 +145,21 @@ class Handler(SimpleHTTPRequestHandler):
             f"http://127.0.0.1:{self.server.server_port}",
             f"http://localhost:{self.server.server_port}",
         }
-        if origin and origin not in allowed_origins:
-            self.send_error(403, "Cross-origin tool calls are not allowed")
-            return
-        if self.headers.get_content_type() != "application/json":
-            self.send_error(415, "Tool calls require application/json")
-            return
         try:
             length = int(self.headers.get("Content-Length", 0))
             if not 0 < length < 1_000_000:
                 raise ValueError("Invalid request size")
-            request = json.loads(self.rfile.read(length))
+            # Closing with unread request bytes can reset the connection on Windows.
+            # Drain the bounded body, but never parse or dispatch a rejected request.
+            self.connection.settimeout(10)
+            body = self.rfile.read(length)
+            if origin and origin not in allowed_origins:
+                self.send_error(403, "Cross-origin tool calls are not allowed")
+                return
+            if self.headers.get_content_type() != "application/json":
+                self.send_error(415, "Tool calls require application/json")
+                return
+            request = json.loads(body)
             data = asyncio.run(call(request["name"], request.get("arguments", {})))
             code = 200
         except Exception as e:  # noqa: BLE001 - return MCP failures to the viewer

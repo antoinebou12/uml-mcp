@@ -281,6 +281,7 @@ class DiagramResult(BaseModel):
     """Diagram render result."""
 
     code: str = Field(max_length=12_000)
+    editable: bool | None = None
     success: bool | None = None
     diagram_type: str | None = None
     output_format: str | None = None

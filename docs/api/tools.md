@@ -80,11 +80,17 @@ Example (URL / base64 only):
 
 ## `generate_uml_image`
 
-Omit `code` to start from a template. Call `generate_uml_image(diagram_type="sequence")`,
-open **Source** in an MCP Apps host with tool access, enter two participant
+The default view is the diagram. Set `editable=true` only when the user asks to edit.
+Omit `code` to start from a template. Call `generate_uml_image(diagram_type="sequence", editable=True)`
+in an MCP Apps host with tool access, enter two participant
 names and a message, then choose **Add connection**. For `class`, choose a
 relationship instead. Edit the source to rename or remove elements.
 Press Ctrl+Enter to render before downloading the current preview.
+Switch to **Diagram** to hide the editor and back to **Source** to resume a draft.
+Other types, including enabled plugins, use their own source syntax.
+The [browser builder](https://uml-mcp.vercel.app/builder) also registers
+`generate_uml_image` in browsers with WebMCP. It uses the same MCP endpoint.
+Rendering may send the source to a configured external renderer.
 
 SVG diagrams support SVG, PNG, JPEG, PDF, standalone HTML and Base64-encoded SVG.
 JPEG uses a white background. When native PDF is unavailable, the viewer

@@ -66,7 +66,7 @@
               "description": "Start an editable sequence diagram without source.",
               "prompt": "Open a UML sequence template so I can add messages and export a PDF.",
               "tools_triggered": "generate_uml_image",
-              "expected_behavior": "Call generate_uml_image with diagram_type sequence and omit code. Open Source, add a message from System to Cache labeled Read, then render. Verify the preview includes Cache. Select PDF and download the edited diagram. If the host lacks app support, describe the limitation."
+              "expected_behavior": "Call generate_uml_image with diagram_type sequence, editable true and no code. Add a message from System to Cache labeled Read and render. Verify the preview includes Cache. Download the edited diagram as PDF. If the host lacks app support, offer the returned browser editor link."
             }
           ],
           "negative": [

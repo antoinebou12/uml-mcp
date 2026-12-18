@@ -429,6 +429,13 @@ async def root(request: Request):
     )
 
 
+@app.get("/builder", include_in_schema=False)
+async def builder_page() -> HTMLResponse:
+    from mcp_core.apps.browser_builder import builder_html
+
+    return HTMLResponse(builder_html(), headers={"Referrer-Policy": "no-referrer"})
+
+
 @app.get("/robots.txt", include_in_schema=False)
 async def robots_txt(request: Request):
     """Robots exclusion / allow rules and sitemap reference (RFC 9309)."""

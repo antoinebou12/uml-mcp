@@ -244,6 +244,12 @@ class Runner:
                 {"diagram_type": "mermaid", "code": SEQUENCE, "output_format": "png"},
             )
             images = [b for b in res.content if getattr(b, "type", "") == "image"]
+            self.record(
+                "smoke",
+                "preview by default",
+                not _structured(res).get("editable"),
+                "generate_uml_image",
+            )
             png = base64.b64decode(images[0].data) if images else b""
             source = "generate_uml_image"
         else:  # the prompt's fallback: raster force-fetch through generate_uml

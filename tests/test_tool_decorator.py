@@ -169,6 +169,30 @@ class TestClearToolRegistry:
 
 
 class TestSummarizeToolResult:
+    def test_browser_editor_link_is_only_in_explicit_edit_results(self, monkeypatch):
+        from mcp_core.tools import tool_decorator
+
+        monkeypatch.setenv("MCP_APP_DOMAIN", "https://diagrams.example")
+        data = {
+            "code": "graph LR; Paper-->System",
+            "diagram_type": "mermaid",
+            "success": True,
+        }
+        for apps in [False, True]:
+            monkeypatch.setattr(
+                tool_decorator, "_client_uses_apps", lambda enabled=apps: enabled
+            )
+            preview = tool_decorator._as_mcp_tool_result("generate_uml_image", data)
+            editor = tool_decorator._as_mcp_tool_result(
+                "generate_uml_image", {**data, "editable": True}
+            )
+            assert "/builder" not in preview.content[0].text
+            assert (
+                "https://diagrams.example/builder?type=mermaid"
+                in editor.content[0].text
+            )
+            assert "Paper" not in editor.content[0].text
+
     def test_render_summary_includes_markdown_image(self):
         from mcp_core.tools.tool_decorator import _summarize_tool_result
 
