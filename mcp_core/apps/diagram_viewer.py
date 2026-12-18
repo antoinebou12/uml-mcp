@@ -297,6 +297,8 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
   #zoomLabel { min-width: 3.4em; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
 
   /* Source editor. */
+  #builder { display: flex; flex-wrap: wrap; gap: 6px; }
+  #builder input { min-width: 0; flex: 1 1 90px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; color: inherit; background: transparent; }
   #sourcePane { display: grid; gap: 8px; }
   #sourceEdit {
     width: 100%; height: var(--frame-h); min-height: 220px; resize: vertical;
@@ -373,7 +375,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
       <button type="button" class="btn" id="retryPreview" hidden>Retry full preview</button>
       <a class="btn" id="openUrl" href="#" target="_blank" rel="noopener" hidden>Open image ↗</a>
       <a class="btn" id="openPlay" href="#" target="_blank" rel="noopener" hidden>Playground ↗</a>
-      <select id="exportFormat" aria-label="Download format"><option value="current">Current preview</option><option value="source">Source</option><option value="svg" selected>SVG</option><option value="png">PNG</option><option value="html">HTML</option><option value="pdf">PDF</option><option value="view" hidden disabled>Screenshot (current view)</option></select>
+      <select id="exportFormat" aria-label="Download format"><option value="current">Current preview</option><option value="source">Source</option><option value="svg" selected>SVG</option><option value="png">PNG</option><option value="html">HTML</option><option value="jpeg">JPEG</option><option value="pdf">PDF</option><option value="txt">Text</option><option value="base64">SVG (Base64)</option><option value="tsx">TSX</option><option value="view" hidden disabled>Screenshot (current view)</option></select>
       <button type="button" class="btn" id="downloadBtn" title="Download the rendered file" hidden>Download</button>
       <button type="button" class="btn icon" id="fullscreenBtn" title="Toggle fullscreen" aria-label="Toggle fullscreen" hidden>⤢</button>
     </div>
@@ -398,6 +400,13 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     </div>
   </div>
   <div id="sourcePane" role="tabpanel" aria-labelledby="tabSource" hidden>
+    <form id="builder" hidden>
+      <input id="fromNode" aria-label="From" placeholder="From" required maxlength="64" pattern="[A-Za-z_][A-Za-z0-9_]*" title="Use a name such as User or Order_Service">
+      <select id="relation" aria-label="Relationship"><option value="->">Message</option><option value="-->">Reply</option></select>
+      <input id="toNode" aria-label="To" placeholder="To" required maxlength="64" pattern="[A-Za-z_][A-Za-z0-9_]*" title="Use a name such as API or Order_Service">
+      <input id="edgeLabel" aria-label="Label" placeholder="Label (optional)" maxlength="120">
+      <button class="btn" type="submit">Add connection</button>
+    </form>
     <textarea id="sourceEdit" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Diagram source"></textarea>
     <div id="sourceBar">
       <button type="button" class="btn" id="checkBtn" title="Check syntax without rendering">Check</button>
@@ -1033,11 +1042,18 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     DOWNLOAD_BTN.hidden = !((item.code && can("serverTools")) || hasBytes(item));
     if (String(item.mime_type || "").indexOf("text/plain") === 0 || !can("serverTools")) $("exportFormat").value = "current";
     $("exportFormat").hidden = DOWNLOAD_BTN.hidden;
-    Array.from($("exportFormat").options).forEach(function(option) {
-      option.disabled = option.value === "current" ? !hasBytes(item) : !can("serverTools");
+    var formats = typeInfo(item.diagram_type).export_formats || [];
+    var picker = $("exportFormat");
+    Array.from(picker.options).forEach(function(option) {
+      if (option.value === "view") return;
+      option.disabled = option.value === "current" ? !hasBytes(item) :
+        !can("serverTools") || !item.code || (option.value !== "source" && formats.indexOf(option.value) < 0);
     });
     setViewExport(!!(pluginFrame && pluginFrame.dataset.exports === "ready"));
-    $("exportFormat").querySelector('option[value="pdf"]').disabled = !can("serverTools") || (typeInfo(item.diagram_type).export_formats || typeInfo(item.diagram_type).native_formats || []).indexOf("pdf") < 0;
+    if (picker.selectedOptions[0] && picker.selectedOptions[0].disabled) {
+      var first = Array.from(picker.options).find(function(option) { return !option.disabled; });
+      if (first) picker.value = first.value;
+    }
     var chips = statChips(item);
     if (chips) META.appendChild(chips);
     TOOLBAR.hidden = !media();
@@ -1193,6 +1209,13 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     if (!code && view === "source") setView("diagram");
     SOURCE_EDIT.value = code;
     SOURCE_EDIT.readOnly = !can("serverTools");
+    $("builder").hidden = SOURCE_EDIT.readOnly || !item || !["class", "sequence"].includes(item.diagram_type);
+    $("builder").reset();
+    var relations = item && item.diagram_type === "class" ?
+      [["-->", "Association"], ["--|>", "Inherits"], ["*--", "Composition"], ["o--", "Aggregation"]] :
+      [["->", "Message"], ["-->", "Reply"]];
+    $("relation").replaceChildren();
+    relations.forEach(function(pair) { $("relation").add(new Option(pair[1], pair[0])); });
     $("checkBtn").hidden = !can("serverTools");
     $("sourceHint").hidden = !can("serverTools");
     CHECKS.textContent = "";
@@ -1578,6 +1601,17 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
   $("revertBtn").addEventListener("click", function () {
     syncSource();
   });
+  $("builder").addEventListener("submit", function(event) {
+    event.preventDefault();
+    var label = $("edgeLabel").value.trim();
+    var edge = [$("fromNode").value, $("relation").value, $("toNode").value].join(" ");
+    if (label) edge += " : " + label;
+    var end = SOURCE_EDIT.value.search(/^[ \t]*@enduml\b/im);
+    if (end < 0) end = SOURCE_EDIT.value.length;
+    var prefix = end && SOURCE_EDIT.value[end - 1] !== "\n" ? "\n" : "";
+    SOURCE_EDIT.setRangeText(prefix + edge + "\n", end, end, "end");
+    SOURCE_EDIT.focus();
+  });
   SOURCE_EDIT.addEventListener("keydown", function (event) {
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
       event.preventDefault();
@@ -1710,7 +1744,11 @@ def _viewer_data() -> dict[str, Any]:
                 else "",
                 "native_formats": list(cfg.formats),
                 "export_formats": list(cfg.formats)
-                + [f for f in ("png", "pdf") if raster and f not in cfg.formats],
+                + [
+                    f
+                    for f in ("png", "jpeg", "pdf", "html", "base64")
+                    if "svg" in cfg.formats and f not in cfg.formats
+                ],
                 "formats": [
                     f
                     for f in VIEWER_FORMATS

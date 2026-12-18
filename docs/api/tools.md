@@ -80,6 +80,17 @@ Example (URL / base64 only):
 
 ## `generate_uml_image`
 
+Omit `code` to start from a template. Call `generate_uml_image(diagram_type="sequence")`,
+open **Source** in an MCP Apps host with tool access, enter two participant
+names and a message, then choose **Add connection**. For `class`, choose a
+relationship instead. Edit the source to rename or remove elements.
+Press Ctrl+Enter to render before downloading the current preview.
+
+SVG diagrams support SVG, PNG, JPEG, PDF, standalone HTML and Base64-encoded SVG.
+JPEG uses a white background. When native PDF is unavailable, the viewer
+exports a raster PDF. Text and TSX depend on the renderer.
+Choose Source to keep the editable text.
+
 Renders one diagram and returns it as an inline MCP image content block so image-capable clients display the picture in chat. Prefer `output_format` `png` (most compatible); `svg` and `jpeg` are also accepted. Same diagram fields as `generate_uml`, but `output_dir` is always omitted (memory-only). On Vercel / `MCP_URL_ONLY=true`, this tool still fetches rendered bytes so `content_base64` / `ImageContent` is present. MCP Apps–capable hosts may also open `ui://uml-mcp/diagram-viewer` for the same result.
 
 Example:

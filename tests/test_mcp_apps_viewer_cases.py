@@ -375,6 +375,29 @@ def test_source_tab_checks_then_renders_edited_source(browser: Any) -> None:
     assert context["params"]["structuredContent"]["diagram_type"] == "mermaid"
 
 
+def test_builder_connects_classes_and_exports_draft(browser):
+    host = Host(browser, TOOLS, {})
+    host.send(
+        "ui/notifications/tool-result",
+        _svg_result(
+            "Classes", diagram_type="class", code="@startuml\nclass Cart\n@enduml"
+        ),
+    )
+    frame = host.frame
+    frame.locator("#tabSource").click()
+    frame.locator("#fromNode").fill("Cart")
+    frame.locator("#relation").select_option("*--")
+    frame.locator("#toNode").fill("Item")
+    frame.locator("#edgeLabel").fill("contains")
+    frame.locator("#builder button").click()
+    draft = "@startuml\nclass Cart\nCart *-- Item : contains\n@enduml"
+    host.expect(frame.locator("#sourceEdit")).to_have_value(draft)
+    frame.locator("#exportFormat").select_option("jpeg")
+    frame.locator("#downloadBtn").click()
+    host.wait_calls("tools/call")
+    assert host.tool_calls("download_diagram")[0]["code"] == draft
+
+
 def test_url_only_result_fetches_one_preview_and_opens_links_via_host(
     browser: Any,
 ) -> None:

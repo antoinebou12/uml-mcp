@@ -39,7 +39,7 @@ def _native_html(diagram_type: str) -> bool:
 
 @mcp_tool(
     name="download_diagram",
-    description="Download source, SVG, PNG, PDF or HTML chunks. Repeat sha256 on follow-ups.",
+    description="Download source or rendered file chunks. Repeat sha256 on follow-ups.",
     example="download_diagram('mermaid', 'graph TD; A-->B', 'svg')",
     annotations={
         "title": "Download Diagram",
@@ -65,13 +65,30 @@ def download_diagram(
     Args:
         diagram_type: Catalog key of the diagram renderer.
         code: Source text to export or render.
-        output_format: source, svg, png, pdf or html; HTML is standalone.
+        output_format: source, svg, png, jpeg, pdf, html, txt, base64 or tsx.
         theme: Selected diagram theme; omit to preserve source styling.
         offset: Base64 character offset, starting at zero then next_offset.
         sha256: Digest from the first chunk; repeat on subsequent calls.
     """
-    if output_format not in {"source", "svg", "png", "html", "pdf"}:
-        return {"error": "Choose source, svg, png, pdf or html for download."}
+    from mcp_core.core.config import MCP_SETTINGS
+
+    info = MCP_SETTINGS.diagram_types.get(diagram_type)
+    if output_format in {"txt", "tsx"} and (
+        not info or output_format not in info.formats
+    ):
+        return {"error": f"{diagram_type} does not support {output_format}."}
+    if output_format not in {
+        "source",
+        "svg",
+        "png",
+        "jpeg",
+        "html",
+        "pdf",
+        "txt",
+        "base64",
+        "tsx",
+    }:
+        return {"error": "Unsupported download format."}
     if offset < 0 or offset % 32_000:
         return {"error": "Download offset must be a nonnegative multiple of 32000."}
     if not code.strip() or len(code) > 200_000:
@@ -124,17 +141,14 @@ def download_diagram(
             return {"error": str(exc)}
         raw, mime = out.content, "text/html"
     else:
-        from mcp_core.core.config import MCP_SETTINGS
-
-        info = MCP_SETTINGS.diagram_types.get(diagram_type)
-        plugin_pdf = bool(
+        convert_pdf = bool(
             output_format == "pdf"
             and info is not None
-            and info.backend.startswith("plugin:")
+            and ("pdf" not in info.formats or info.backend.startswith("plugin:"))
             and "svg" in info.formats
         )
         raster_from_svg = bool(
-            (output_format == "png" or plugin_pdf)
+            (output_format in {"png", "jpeg"} or convert_pdf)
             and info is not None
             and "svg" in info.formats
         )
@@ -143,7 +157,7 @@ def download_diagram(
                 diagram_type=diagram_type,
                 code=code,
                 output_format="svg"
-                if output_format == "html" or raster_from_svg
+                if output_format in {"html", "base64"} or raster_from_svg
                 else output_format,
                 theme=theme,
                 force_fetch=True,
@@ -164,23 +178,28 @@ def download_diagram(
             if png is None:
                 return {"error": "PNG conversion failed. Download SVG instead."}
             raw, mime = png, "image/png"
-            if plugin_pdf:
+            if convert_pdf or output_format == "jpeg":
                 from PIL import Image
 
                 with Image.open(BytesIO(png)) as image:
                     rgba = image.convert("RGBA")
                     paper = Image.new("RGB", rgba.size, "white")
                     paper.paste(rgba, mask=rgba.getchannel("A"))
-                    pdf = BytesIO()
+                    buffer = BytesIO()
                     paper.save(
-                        pdf,
-                        format="PDF",
+                        buffer,
+                        format="PDF" if convert_pdf else "JPEG",
                         resolution=144.0,
                         quality=95,
                         creationDate=None,
                         modDate=None,
                     )
-                    raw, mime = pdf.getvalue(), "application/pdf"
+                    raw, mime = (
+                        buffer.getvalue(),
+                        "application/pdf" if convert_pdf else "image/jpeg",
+                    )
+        if output_format == "base64":
+            raw, mime = base64.b64encode(raw), "text/plain"
         if output_format == "html":
             image = base64.b64encode(raw).decode()
             raw = (

@@ -7,8 +7,8 @@
     "com.openai": {
       "interface": {
         "displayName": "UML-MCP",
-        "shortDescription": "Diagrams from text: UML, Mermaid, PlantUML, D2",
-        "longDescription": "UML-MCP turns diagram source into rendered images inside the conversation. Ask for a sequence, class, flowchart, C4, ER, state or architecture diagram and it picks the right language (Mermaid, PlantUML, D2, Graphviz, BPMN and more), checks the source locally, renders it through Kroki and opens an interactive viewer with zoom, pan, theme and format switching. Every result includes a shareable render URL and a playground link to keep editing the source. No account or sign-in is needed, and diagram source is not stored.",
+        "shortDescription": "Build, edit and export UML diagrams in chat",
+        "longDescription": "Start with a class or sequence template, describe a diagram, or paste your own source. In the Source tab, connect classes or add messages, check the syntax and render your changes. Download the source or export SVG diagrams as SVG, PNG, JPEG, PDF or HTML. Other formats depend on the renderer. Rendering can send source to an external service such as Kroki. No account is required.",
         "developerName": "Antoine Boucher",
         "category": "Creativity",
         "websiteURL": "https://uml-mcp.antoineboucher.info",
@@ -16,7 +16,7 @@
         "privacyPolicyURL": "https://uml-mcp.antoineboucher.info/.well-known/privacy.txt",
         "termsOfServiceURL": "https://uml-mcp.antoineboucher.info/.well-known/terms.txt",
         "defaultPrompt": [
-          "Draw a sequence diagram of a user signing in through an API gateway.",
+          "Open a UML sequence template so I can add messages and export a PDF.",
           "Show a PlantUML class diagram for an online shop with the cerulean theme.",
           "Which diagram types can I render as SVG?"
         ],
@@ -61,6 +61,12 @@
               "prompt": "Create these two Mermaid SVG diagrams in one batch: first, graph TD with A --> B; second, sequenceDiagram with Alice->>Bob: Hello and Bob-->>Alice: Hi.",
               "tools_triggered": "generate_uml_batch",
               "expected_behavior": "The assistant calls generate_uml_batch once with two ordered Mermaid items using SVG output. It reports a result for each index, including each returned success/error and any returned URL or playground link, while preserving the requested order."
+            },
+            {
+              "description": "Start an editable sequence diagram without source.",
+              "prompt": "Open a UML sequence template so I can add messages and export a PDF.",
+              "tools_triggered": "generate_uml_image",
+              "expected_behavior": "Call generate_uml_image with diagram_type sequence and omit code. Open Source, add a message from System to Cache labeled Read, then render. Verify the preview includes Cache. Select PDF and download the edited diagram. If the host lacks app support, describe the limitation."
             }
           ],
           "negative": [
@@ -84,7 +90,7 @@
         "demo_recording_url": "https://cdn.manufact.com/demo-video/1aba462e-2063-47aa-a15e-5dad71d2a317/demo-a684f76b-6bec-40d0-b5d7-4f760465ca1c.mp4"
       },
       "publication": {
-        "release_notes": "First public release of UML-MCP for ChatGPT: diagram-type discovery, local source validation, single and batch rendering, inline image rendering, and an interactive diagram viewer with zoom, pan, theme and format switching (backed by an app-only re-render tool). Read-only: no account, no stored diagram source."
+        "release_notes": "Start a diagram from a template and add relationships or messages in the Source tab. The download menu shows which formats each diagram supports."
       }
     }
   }

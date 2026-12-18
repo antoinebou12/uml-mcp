@@ -9,6 +9,36 @@ from mcp_core.core.viewer_theme import apply_viewer_theme
 from mcp_core.tools.diagram_export import download_diagram
 
 
+@pytest.mark.parametrize(
+    ("fmt", "magic"), [("jpeg", b"\xff\xd8"), ("pdf", b"%PDF"), ("base64", b"PHN2Z")]
+)
+def test_svg_download_conversions(monkeypatch, fmt, magic):
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="10" height="10"/></svg>'
+
+    def render(req):
+        assert req.output_format == "svg"
+        return {
+            "content_base64": base64.b64encode(svg).decode(),
+            "mime_type": "image/svg+xml",
+        }
+
+    monkeypatch.setattr("mcp_core.tools.diagram_export.generate_from_request", render)
+    result = download_diagram("mermaid", "graph TD; Builder-->Export", fmt)
+    assert base64.b64decode(result["chunk"]).startswith(magic)
+    assert "error" in download_diagram("mermaid", "graph TD; A-->B", "tsx")
+
+
+def test_builder_uses_starter_when_source_omitted(monkeypatch):
+    from mcp_core.tools.diagram_tools import generate_uml_image
+
+    monkeypatch.setattr(
+        "mcp_core.tools.diagram_tools.generate_from_request",
+        lambda req: {"code": req.code},
+    )
+    assert "participant User" in generate_uml_image("sequence")["code"]
+    assert generate_uml_image("class", "class Invoice")["code"] == "class Invoice"
+
+
 def test_source_download_is_chunked_and_integrity_checked():
     code = "source text\n" * 8000
     chunks, offset, digest = [], 0, None

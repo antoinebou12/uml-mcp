@@ -397,7 +397,7 @@ def generate_uml(
 
 @mcp_tool(
     description=(
-        "Render a diagram as MCP ImageContent for chat with a bounded inline preview. "
+        "Render inline or open the interactive diagram builder. Omit code for a starter template. "
         "Returns content_base64, mime_type, render and playground links. "
         "Fetches bytes even under URL-only. Large images use a PNG thumbnail in MCP Apps."
     ),
@@ -409,7 +409,7 @@ def generate_uml(
 )
 def generate_uml_image(
     diagram_type: str,
-    code: str,
+    code: str | None = None,
     output_format: str = "png",
     theme: str | None = None,
     scale: float = 1.0,
@@ -418,7 +418,7 @@ def generate_uml_image(
 
     Args:
         diagram_type: Catalog key selecting the source language and renderer; discover keys with list_diagram_types.
-        code: Diagram source code in the syntax required by diagram_type.
+        code: Source to edit, or omit for a starter template.
         output_format: Output format for the inline image; png (default), svg, or jpeg.
         theme: Optional theme: PlantUML name (e.g. cerulean), Mermaid default/dark/forest/neutral/base, D2 default/dark, or light/dark/bw.
         scale: SVG scale factor; ignored unless output_format is svg.
@@ -427,7 +427,7 @@ def generate_uml_image(
         "Called generate_uml_image tool: type=%s, format=%s, code length=%s",
         diagram_type,
         output_format,
-        len(code),
+        len(code or ""),
     )
     resolved = mrtr.resolve_diagram_type(diagram_type)
     if mrtr.is_input_required(resolved) or (
@@ -435,6 +435,16 @@ def generate_uml_image(
     ):
         return resolved
     diagram_type = str(resolved)
+
+    if code is None:
+        from mcp_core.plugins.loader import plugin_sample
+        from tools.kroki.kroki_templates import DiagramTemplates
+
+        code = plugin_sample(diagram_type, "template") or DiagramTemplates.get_template(
+            diagram_type
+        )
+        if not code or code.startswith("# No specific template"):
+            return {"error": f"No template for {diagram_type}. Supply code to start."}
 
     theme_resolved = mrtr.resolve_theme(diagram_type, theme)
     if mrtr.is_input_required(theme_resolved) or (
