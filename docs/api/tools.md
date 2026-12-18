@@ -88,6 +88,10 @@ relationship instead. Edit the source to rename or remove elements.
 Press Ctrl+Enter to render before downloading the current preview.
 Switch to **Diagram** to hide the editor and back to **Source** to resume a draft.
 Other types, including enabled plugins, use their own source syntax.
+If a client still lists the older tool signature, use
+`generate_uml_image(diagram_type="edit:sequence")` to request editing.
+The `edit:` prefix works only with `generate_uml_image`.
+
 The [browser builder](https://uml-mcp.vercel.app/builder) also registers
 `generate_uml_image` in browsers with WebMCP. It uses the same MCP endpoint.
 Rendering may send the source to a configured external renderer.

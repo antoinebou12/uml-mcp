@@ -38,6 +38,13 @@ def test_builder_uses_starter_when_source_omitted(monkeypatch):
     assert "participant User" in generate_uml_image("sequence")["code"]
     assert not generate_uml_image("sequence").get("editable")
     assert generate_uml_image("mermaid", editable=True)["editable"] is True
+    assert generate_uml_image("edit:sequence") == generate_uml_image(
+        "sequence", editable=True
+    )
+    code = "graph TD; A-->B"
+    assert generate_uml_image("edit:mermaid", code) == generate_uml_image(
+        "mermaid", code, editable=True
+    )
     assert generate_uml_image("class", "class Invoice")["code"] == "class Invoice"
 
 

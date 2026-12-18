@@ -430,6 +430,10 @@ def generate_uml_image(
         output_format,
         len(code or ""),
     )
+    # Hosts with a cached tool schema may discard the editable argument.
+    if diagram_type and diagram_type.startswith("edit:"):
+        diagram_type = diagram_type.removeprefix("edit:")
+        editable = True
     resolved = mrtr.resolve_diagram_type(diagram_type)
     if mrtr.is_input_required(resolved) or (
         isinstance(resolved, dict) and resolved.get("error")
