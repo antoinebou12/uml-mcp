@@ -332,7 +332,8 @@ class BatchDiagramItem(DiagramResult):
     """One indexed item returned by generate_uml_batch (a DiagramResult plus its index)."""
 
     index: int
-    code: str | None = None  # type: ignore[assignment]  # optional here, required above
+    # Optional here, required above: a failed batch item may have no source.
+    code: str | None = None  # type: ignore[assignment]  # ty: ignore[incompatible-attribute-override]
 
 
 class BatchDiagramResult(BaseModel):

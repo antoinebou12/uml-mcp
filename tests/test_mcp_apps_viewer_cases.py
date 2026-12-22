@@ -19,16 +19,24 @@ from mcp_core.apps.diagram_viewer import diagram_viewer_html
 
 playwright = pytest.importorskip("playwright.sync_api")
 
-HOST = """([html, caps, responses]) => {
+# Strict where real hosts are: ui/initialize needs a protocolVersion and ui/message
+# an array of content blocks (MCP Apps 2026-01-26).
+HOST = """([html, caps, responses, context]) => {
     window.calls = [];
+    window.sizes = [];
     window.responses = responses;
     window.addEventListener('message', event => {
         const m = event.data;
+        if (m?.method === 'ui/notifications/size-changed') window.sizes.push(m.params.height);
         if (!m || m.id == null || !m.method) return;
         const reply = body => event.source.postMessage(
             Object.assign({jsonrpc: '2.0', id: m.id}, body), '*');
         if (m.method === 'ui/initialize') {
-            return reply({result: {hostCapabilities: caps, hostContext: {}}});
+            if (m.params?.protocolVersion !== '2026-01-26')
+                return reply({error: {code: -32602, message: 'Unsupported protocolVersion'}});
+            return reply({result: {protocolVersion: m.params.protocolVersion,
+                hostInfo: {name: 'test-host', version: '1'},
+                hostCapabilities: caps, hostContext: context}});
         }
         window.calls.push({method: m.method, params: m.params});
         if (m.method === 'tools/call') {
@@ -37,6 +45,10 @@ HOST = """([html, caps, responses]) => {
             return res ? reply({result: res})
                        : reply({error: {code: -32603, message: 'no stub'}});
         }
+        if (m.method === 'ui/message' && !Array.isArray(m.params.content))
+            return reply({error: {code: -32602, message: 'content must be an array'}});
+        if (m.method === 'ui/message' && responses['ui/message'])
+            return reply({result: responses['ui/message']});
         if (m.method === 'ui/download-file' && responses['ui/download-file']) {
             return reply({result: responses['ui/download-file']});
         }
@@ -86,13 +98,24 @@ def browser() -> Iterator[Any]:
 
 
 class Host:
-    def __init__(self, browser: Any, caps: dict[str, Any], responses: dict[str, Any]):
-        self.page = browser.new_page(viewport={"width": 900, "height": 1100})
+    def __init__(
+        self,
+        browser: Any,
+        caps: dict[str, Any],
+        responses: dict[str, Any],
+        context: dict[str, Any] | None = None,
+        **page_options: Any,
+    ):
+        self.page = browser.new_page(
+            viewport={"width": 900, "height": 1100}, **page_options
+        )
         self.page.set_content(
             "<iframe title='Diagram' sandbox='allow-scripts allow-same-origin allow-downloads' "
             "style='width:860px;height:1000px'></iframe>"
         )
-        self.page.evaluate(HOST, [diagram_viewer_html(), caps, responses])
+        self.page.evaluate(
+            HOST, [diagram_viewer_html(), caps, responses, context or {}]
+        )
         self.frame = self.page.frame_locator("iframe")
         self.expect = playwright.expect
         self.expect(self.frame.locator("#status")).to_contain_text("Ready")
@@ -273,7 +296,7 @@ def test_tool_error_offers_edit_retry_and_ask_to_fix(browser: Any) -> None:
     f.get_by_role("button", name="Ask assistant to fix").click()
     host.expect(f.get_by_role("button", name="Sent to assistant ✓")).to_be_visible()
     (message,) = host.calls("ui/message")
-    text = message["params"]["content"]["text"]
+    text = message["params"]["content"][0]["text"]
     assert "Syntax Error? (line 2)" in text and "Alice ->" in text
     assert message["params"]["role"] == "user"
 

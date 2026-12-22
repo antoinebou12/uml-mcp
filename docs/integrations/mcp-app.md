@@ -21,9 +21,13 @@ re-rendered in another format (14 s).*
 
 | Feature | Details |
 | --- | --- |
-| View | Zoom, pan, fit and 1:1; a gallery when a batch returns several diagrams |
+| View | Zoom around the cursor, pinch, pan, fit and 1:1; a gallery when a batch returns several diagrams |
+| Scrolling | Inline, the wheel and one finger keep scrolling the chat. Click the diagram, hold Ctrl (⌘ on a Mac) or go fullscreen to zoom with the wheel |
+| Theme | Follows the host's light or dark theme, then the system's when the host sends none |
 | Edit | The Source tab shows the diagram source; edit it and re-render |
 | Re-render | Pick a theme and a format; for plugin types the theme is written into the source |
+| Versions | Each re-render is kept (up to 10): step back and forward with ‹ ›, or restore the last good version after a failed render |
+| Ask | Describe a change and send it to the assistant with the current source, unsaved edits included (hosts that accept `ui/message`) |
 | Export | SVG, PNG, HTML and, for types that render SVG, PDF, through the host's download bridge |
 | Interactive pages | All 15 types from the ten bundled plugins open their HTML page in a sandboxed frame |
 
@@ -54,7 +58,8 @@ uv run python scripts/run_local_viewer.py --mcp-url http://127.0.0.1:8766/mcp
 Open `http://127.0.0.1:8767/`. The viewer fills the page. Choose an example in its
 compact toolbar picker; changing the selection renders it automatically. There is
 no separate render button or setup header. The preview uses real MCP tool calls and supports
-SVG, PNG and HTML downloads through its browser host bridge. It binds to localhost;
+SVG, PNG and HTML downloads through its browser host bridge. Messages sent with **Ask
+assistant** are written to the browser console, since there is no assistant to answer. It binds to localhost;
 use the options below to change the defaults.
 
 | Launcher option | Default | Purpose |

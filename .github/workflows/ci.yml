@@ -80,6 +80,9 @@ jobs:
           KROKI_BLOCKDIAG_HOST: blockdiag
           KROKI_BPMN_HOST: bpmn
           KROKI_EXCALIDRAW_HOST: excalidraw
+          # Kroki kills a renderer after 5s by default; a cold start on a busy
+          # runner can take longer and turn a good diagram into a 504.
+          KROKI_COMMAND_TIMEOUT: 30s
       # --workdir: the companions start with a relative path; act would
       # otherwise run them from the job workspace.
       mermaid:

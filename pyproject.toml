@@ -12,14 +12,14 @@ authors = [{ name = "antoinebou12", email = "antoinebou12@users.noreply.github.c
 requires-python = ">=3.12,<3.16"
 dependencies = [
     "fastapi>=0.141.1,<0.200.0",
-    "uvicorn>=0.54,<0.55",
+    "uvicorn>=0.58,<0.59",
     "pydantic>=2.14.0,<3",
     "pydantic-core>=2.50.0,<3",
     "rich==15.0.0",
     "httpx>=0.29,<0.30",
-    "typer==0.29.3",
+    "typer==0.29.5",
     "tqdm>=4.66.0,<5",
-    "python-multipart==0.0.34",
+    "python-multipart==0.0.37",
     "python-dotenv==1.2.4",
     "starlette>=1.6.0,<2.0.0",
     "jinja2>=3.1.2,<4",
@@ -30,7 +30,7 @@ dependencies = [
     "python-dateutil>=4,<5",
     "graphviz>=0.21,<0.22",
     "pillow>=13,<14",
-    "fastmcp-slim[server]==4.2.10",
+    "fastmcp-slim[server]==4.2.11",
     "mcp>=2.0.0,<3.0.0",
     "pyjwt[crypto]>=2.10.0,<3",
     "cryptography>=51.0.1,<52",
@@ -49,7 +49,7 @@ tasks = [
 ]
 # FastMCP Code Mode (`tools.discovery: code`): pip install "uml-mcp[code-mode]"
 code-mode = [
-    "fastmcp-slim[code-mode]==4.2.10",
+    "fastmcp-slim[code-mode]==4.2.11",
 ]
 
 [project.entry-points."uml_mcp.renderers"]
@@ -99,6 +99,7 @@ python_files = "test_*.py"
 python_functions = "test_*"
 python_classes = "Test*"
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "fixture-scope"
 addopts = "--cov=mcp_core --cov=tools --cov-report=term --cov-report=html"
 markers = [
     "public_kroki: renders through https://kroki.io (needs network; UML_MCP_TEST_PUBLIC_KROKI=1)",
@@ -162,14 +163,14 @@ exclude_lines = [
 [dependency-groups]
 dev = [
     "fastmcp-tasks>=4.1.4,<5",
-    "fastmcp-slim[code-mode]==4.2.10",
+    "fastmcp-slim[code-mode]==4.2.11",
     "tomli>=2.4.1,<3",
     "pre-commit>=4.6.0",
     "pytest>=9.1.1,<10",
     "pytest-cov>=7.1.0,<8",
     "ruff>=0.15.15",
     "ty>=0.0.69",
-    "pytest-asyncio>=1.4.0,<2",
+    "pytest-asyncio>=1.5.0,<2",
     "mypy>=2.0.0,<3",
     "mkdocs>=1.6.0",
     "mkdocs-material[imaging]>=9.7.6",

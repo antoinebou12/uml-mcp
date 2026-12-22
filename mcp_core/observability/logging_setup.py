@@ -85,14 +85,14 @@ class RingBufferHandler(logging.Handler):
         q: str | None = None,
         limit: int = 500,
     ) -> list[dict[str, Any]]:
-        floor = logging.getLevelName(level.upper()) if level else 0
-        floor = floor if isinstance(floor, int) else 0
+        levels = logging.getLevelNamesMapping()
+        floor = levels.get(level.upper(), 0) if level else 0
         with self._cond:
             items = [r for r in self.records if r["seq"] > after]
         items = [
             r
             for r in items
-            if logging.getLevelName(r["level"]) >= floor
+            if levels.get(r["level"], 0) >= floor
             and (not q or q.lower() in (r["message"] + r["logger"]).lower())
         ]
         return items[-max(1, min(limit, 2000)) :]

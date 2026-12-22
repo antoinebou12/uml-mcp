@@ -118,14 +118,17 @@ async def test_multi_tenant_allow_list(settings_factory, mock_idp, rsa_key):
 @pytest.mark.parametrize(
     ("claims", "reason"),
     [
-        ({"exp": int(time.time()) - 600}, "token_expired"),
-        ({"nbf": int(time.time()) + 600}, "token_not_yet_valid"),
+        ({"exp": -600}, "token_expired"),
+        ({"nbf": 600}, "token_not_yet_valid"),
         ({"exp": None}, "missing_claim"),
         ({"nonce": "abc"}, "id_token_not_accepted"),
         ({"iss": "https://evil.example/"}, "invalid_issuer"),
     ],
 )
 async def test_claim_failures(settings_factory, mock_idp, rsa_key, claims, reason):
+    # Times are offsets from now: a time fixed at collection is stale in a slow run.
+    now = int(time.time())
+    claims = {k: now + v if isinstance(v, int) else v for k, v in claims.items()}
     v, _ = make_validator(settings_factory(), mock_idp)
     err = await reason_of(v, mint(entra_v2_claims(**claims), rsa_key))
     assert (err.status, err.reason) == (401, reason)

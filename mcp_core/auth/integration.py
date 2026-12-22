@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -111,7 +111,7 @@ def compose_lifespan(inner: Callable[[Any], Any] | None, runtime: AuthRuntime):
     """Run the MCP lifespan and warm auth caches / preflight on startup."""
 
     @asynccontextmanager
-    async def lifespan(app: Any) -> AsyncIterator[Any]:
+    async def lifespan(app: Any) -> AsyncGenerator[Any]:
         async with AsyncExitStack() as stack:
             state = None
             if inner is not None:

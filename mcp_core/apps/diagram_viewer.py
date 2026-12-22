@@ -105,35 +105,36 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     --warn: #a15c00;
     --ok: #1b873f;
     --dot: rgba(42, 90, 168, 0.10);
-        --shadow: 0 0 0 1px rgba(29, 38, 51, 0.06), 0 1px 2px rgba(29, 38, 51, 0.06);
+    --shadow: 0 0 0 1px rgba(29, 38, 51, 0.06), 0 1px 2px rgba(29, 38, 51, 0.06);
     --radius: 8px;
     --frame-h: min(65vh, 560px);
     --font: var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
     --mono: var(--font-mono, ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace);
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: var(--color-background-primary, #141922);
-      --surface: var(--color-background-secondary, #1a202b);
-      --fg: var(--color-text-primary, #eceae4);
-      --muted: var(--color-text-secondary, #a1a9b6);
-      --border: var(--color-border-primary, #2a3240);
-      --link: var(--color-text-link, #93b5ea);
-      --accent: #8fb0e6;
-      --accent-fg: #0f1115;
-      --danger: #ff8a80;
-      --danger-bg: rgba(255, 138, 128, 0.08);
-      --warn: #f5b041;
-      --ok: #6fdc8c;
-      --dot: rgba(143, 176, 230, 0.09);
-      --shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 1px 2px rgba(0, 0, 0, 0.3);
-    }
+  /* Set by applyTheme(): the host theme wins over the OS preference. */
+  :root[data-theme="dark"] {
+    --bg: var(--color-background-primary, #141922);
+    --surface: var(--color-background-secondary, #1a202b);
+    --fg: var(--color-text-primary, #eceae4);
+    --muted: var(--color-text-secondary, #a1a9b6);
+    --border: var(--color-border-primary, #2a3240);
+    --link: var(--color-text-link, #93b5ea);
+    --accent: #8fb0e6;
+    --accent-fg: #0f1115;
+    --danger: #ff8a80;
+    --danger-bg: rgba(255, 138, 128, 0.08);
+    --warn: #f5b041;
+    --ok: #6fdc8c;
+    --dot: rgba(143, 176, 230, 0.09);
+    --shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 1px 2px rgba(0, 0, 0, 0.3);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { background: var(--bg); }
   body {
-    margin: 0; padding: 12px;
+    margin: 0;
+    padding: calc(12px + var(--safe-top, 0px)) calc(12px + var(--safe-right, 0px))
+      calc(12px + var(--safe-bottom, 0px)) calc(12px + var(--safe-left, 0px));
     font: 13px/1.45 var(--font);
     color: var(--fg);
     -webkit-font-smoothing: antialiased;
@@ -224,8 +225,10 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     background-color: var(--surface);
     background-image: radial-gradient(var(--dot) 1px, transparent 1px);
     background-size: 16px 16px;
-    touch-action: none; cursor: grab;
+    /* Inline, one finger still scrolls the chat; a zoomed diagram takes the gesture. */
+    touch-action: pan-y; cursor: grab;
   }
+  #frame.zoomed, body.fullscreen #frame { touch-action: none; }
   #frame.panning { cursor: grabbing; }
   #frame.static { cursor: default; touch-action: auto; overflow: auto; height: auto; min-height: 220px; }
   #frame > img, #frame > svg {
@@ -270,6 +273,22 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
   .notice .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .notice details { margin-bottom: 10px; color: var(--muted); font-size: 12px; }
   .notice details li { font-family: var(--mono); }
+
+  #zoomHint {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    padding: 5px 10px; border-radius: 6px; font-size: 12px; white-space: nowrap; pointer-events: none;
+    background: var(--fg); color: var(--bg);
+  }
+  #history { display: inline-flex; align-items: center; gap: 4px; }
+  #historyLabel { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+  /* Ask the assistant for a change (hosts that accept ui/message). */
+  #askRow { display: flex; gap: 6px; margin-top: 10px; }
+  #askInput {
+    flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 6px; font: inherit;
+    border: 1px solid var(--border); background: var(--surface); color: var(--fg);
+  }
+  #askInput::placeholder { color: var(--muted); }
 
   #loading {
     position: absolute; inset: 0; display: grid; place-items: center;
@@ -381,7 +400,10 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     *, *::before { animation: none !important; transition: none !important; }
   }
   @media (max-width: 480px) {
-    body { padding: 8px; }
+    body {
+      padding: calc(8px + var(--safe-top, 0px)) calc(8px + var(--safe-right, 0px))
+        calc(8px + var(--safe-bottom, 0px)) calc(8px + var(--safe-left, 0px));
+    }
     .row { grid-template-columns: minmax(0, 1fr) auto; }
     .row .k { display: none; }
   }
@@ -395,6 +417,11 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
       <span id="status" role="status" aria-live="polite">Waiting for diagram…</span>
     </div>
     <div id="actions">
+      <span id="history" role="group" aria-label="Versions" hidden>
+        <button type="button" class="btn icon" id="prevVersion" title="Previous version" aria-label="Previous version">‹</button>
+        <span id="historyLabel" aria-live="polite"></span>
+        <button type="button" class="btn icon" id="nextVersion" title="Next version" aria-label="Next version">›</button>
+      </span>
       <button type="button" class="btn" id="retryPreview" hidden>Retry full preview</button>
       <a class="btn" id="openUrl" href="#" target="_blank" rel="noopener" hidden>Open image ↗</a>
       <a class="btn" id="openPlay" href="#" target="_blank" rel="noopener" hidden>Playground ↗</a>
@@ -410,9 +437,10 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
   </div>
   __CLASS_EDITOR_HTML__
   <div id="stage" role="tabpanel" aria-labelledby="tabDiagram">
-    <div id="frame" aria-label="Diagram canvas">
+    <div id="frame" role="group" tabindex="0" aria-label="Diagram canvas. Arrow keys pan, plus and minus zoom, F fits.">
       <div class="empty"><div class="skeleton"></div><div>Waiting for a diagram from the host…</div></div>
     </div>
+    <div id="zoomHint" aria-hidden="true" hidden></div>
     <div id="loading" hidden><span class="spinner" aria-hidden="true"></span></div>
     <div id="toolbar" role="toolbar" aria-label="Zoom" hidden>
       <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out (-)">−</button>
@@ -455,6 +483,17 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     <span class="grow"></span>
     <button type="button" class="btn primary" id="rerenderBtn" title="Re-render via app-only tools/call">Re-render</button>
   </div>
+  <div id="askRow" hidden>
+    <input id="askInput" list="askIdeas" maxlength="500" autocomplete="off" aria-label="Ask the assistant to change this diagram" placeholder="Describe a change to this diagram…">
+    <datalist id="askIdeas">
+      <option value="Simplify it to the essential elements"></option>
+      <option value="Add the failure and retry paths"></option>
+      <option value="Group related elements"></option>
+      <option value="Use clearer, more descriptive labels"></option>
+      <option value="Explain this diagram step by step"></option>
+    </datalist>
+    <button type="button" class="btn" id="askBtn" disabled>Ask assistant</button>
+  </div>
   <div id="meta"></div>
 <script>
 (function () {
@@ -470,9 +509,15 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
   var STAGE = $("stage"), SOURCE_PANE = $("sourcePane"), SOURCE_EDIT = $("sourceEdit");
   var CHECKS = $("checks"), ISSUE_COUNT = $("issueCount"), RERENDER_BTN = $("rerenderBtn");
   var MIN_ZOOM = 0.1, MAX_ZOOM = 8;
+  var PROTOCOL_VERSION = "2026-01-26";
   var MAX_CONTEXT_SOURCE = 4000;
+  /** The render tools accept at most this much source in one result. */
+  var MAX_MESSAGE_SOURCE = 12000;
+  var MAX_VERSIONS = 10;
   var zoom = 1, fitZoom = 1, fitMode = "auto";
-  var panX = 0, panY = 0, panStart = null;
+  var panX = 0, panY = 0, panStart = null, pinch = null;
+  /** Active pointers on the canvas, and whether the user clicked into it. */
+  var pointers = new Map(), engaged = false, hintTimer = 0, lastHeight = 0;
   var nextId = 1;
   var pending = Object.create(null);
   /** Host capabilities from ui/initialize; null = unknown (assume tools work). */
@@ -608,6 +653,18 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
 
   // ------------------------------------------------------------ host context
 
+  var systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+  var hostTheme = "";
+
+  /** Host theme first: a dark chat on a light desktop must get a dark view. */
+  function applyTheme() {
+    var root = document.documentElement;
+    root.dataset.theme = hostTheme || (systemDark.matches ? "dark" : "light");
+    root.style.colorScheme = root.dataset.theme;
+  }
+  systemDark.addEventListener("change", applyTheme);
+  applyTheme();
+
   function applyHostContext(hostContext) {
     if (!hostContext) return;
     var vars = hostContext.styles && hostContext.styles.variables;
@@ -618,7 +675,15 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
       });
     }
     if (hostContext.theme === "dark" || hostContext.theme === "light") {
-      document.documentElement.style.colorScheme = hostContext.theme;
+      hostTheme = hostContext.theme;
+      applyTheme();
+    }
+    var insets = hostContext.safeAreaInsets;
+    if (insets) {
+      ["top", "right", "bottom", "left"].forEach(function (side) {
+        var px = Number(insets[side]);
+        if (px >= 0) document.documentElement.style.setProperty("--safe-" + side, px + "px");
+      });
     }
     var modes = hostContext.availableDisplayModes;
     if (Array.isArray(modes)) FULLSCREEN_BTN.hidden = modes.indexOf("fullscreen") < 0;
@@ -665,6 +730,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     var m = media();
     if (m) m.style.transform = "translate(" + panX + "px," + panY + "px) scale(" + zoom + ")";
     ZOOM_LABEL.textContent = Math.round(zoom * 100) + "%";
+    FRAME.classList.toggle("zoomed", fitMode === "manual");
     notifySize();
   }
 
@@ -677,7 +743,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     var height = m.offsetHeight || rect.height / zoom;
     if (!width || !height) return 1;
     return clampZoom(Math.min(
-      (FRAME.clientWidth - 32) / width, (FRAME.clientHeight - 72) / height
+      (FRAME.clientWidth - 32) / width, (FRAME.clientHeight - 108) / height // clear of the zoom bar
     ));
   }
 
@@ -698,15 +764,36 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     applyZoom();
   }
 
-  function zoomBy(factor) {
+  /** Client coordinates as an offset from the canvas centre (the transform origin). */
+  function fromCentre(x, y) {
+    var rect = FRAME.getBoundingClientRect();
+    return { x: x - rect.left - rect.width / 2, y: y - rect.top - rect.height / 2 };
+  }
+
+  /** Zoom by a factor, keeping the point at `anchor` (default: the centre) in place. */
+  function zoomBy(factor, anchor) {
+    var next = clampZoom(Math.round(zoom * factor * 1000) / 1000);
+    var ratio = next / zoom, at = anchor || { x: 0, y: 0 };
     fitMode = "manual";
-    zoom = clampZoom(Math.round(zoom * factor * 100) / 100);
+    panX = at.x - (at.x - panX) * ratio;
+    panY = at.y - (at.y - panY) * ratio;
+    zoom = next;
     applyZoom();
   }
 
   function notifySize() {
     var h = Math.max(document.body.scrollHeight, 160);
+    if (h === lastHeight) return; // panning must not flood the host
+    lastHeight = h;
     notify("ui/notifications/size-changed", { height: h });
+  }
+
+  function showZoomHint() {
+    var hint = $("zoomHint");
+    hint.textContent = (/Mac|iP/.test(navigator.platform) ? "⌘" : "Ctrl") + " + scroll to zoom, or click the diagram first";
+    hint.hidden = false;
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(function () { hint.hidden = true; }, 1400);
   }
 
   // ------------------------------------------------------------ small DOM helpers
@@ -803,6 +890,49 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     return !!(item && (item.error || item.success === false));
   }
 
+  // ------------------------------------------------------------ versions
+
+  /** Swap an item for an updated copy without losing its place in the history. */
+  function replaceItem(index, next) {
+    var versions = items[index] && items[index]._versions;
+    var at = versions ? versions.indexOf(items[index]) : -1;
+    if (at >= 0) versions[at] = next;
+    items[index] = next;
+  }
+
+  /** Record a re-render. A failed one is not a version, but keeps the way back. */
+  function addVersion(previous, next) {
+    var versions = previous._versions || (isFailed(previous) ? [] : [previous]);
+    var at = versions.indexOf(previous);
+    // The edit lives on in `next`; other unsaved drafts stay with their version.
+    if (previous._draft === next.code) delete previous._draft;
+    if (!isFailed(next)) {
+      if (at >= 0) versions = versions.slice(0, at + 1);
+      versions.push(next);
+      if (versions.length > MAX_VERSIONS) versions.shift();
+    }
+    previous._versions = next._versions = versions;
+    versions.forEach(function (v) { v._versions = versions; });
+  }
+
+  function showVersion(index) {
+    var item = items[current], version = item && item._versions && item._versions[index];
+    if (!version || RERENDER_BTN.disabled) return;
+    items[current] = version;
+    renderItem();
+    if (view === "diagram") setView("diagram"); // the class editor must load this source
+    shareContext(version, "went back to another version of");
+  }
+
+  function updateVersions(item) {
+    var versions = (item && item._versions) || [];
+    var at = versions.indexOf(item);
+    $("history").hidden = versions.length < 2 || at < 0;
+    $("historyLabel").textContent = "v" + (at + 1) + " of " + versions.length;
+    $("prevVersion").disabled = at <= 0;
+    $("nextVersion").disabled = at >= versions.length - 1;
+  }
+
   function hasBytes(item) {
     return !!(item && item.content_base64);
   }
@@ -873,6 +1003,10 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
         if (line) selectLine(line);
       }));
     }
+    var good = (item._versions || []).length;
+    if (good && item._versions.indexOf(item) < 0) {
+      acts.push(button("Restore last good version", "", function () { showVersion(good - 1); }));
+    }
     if (item.code && can("serverTools")) acts.push(button("Retry", "", function () { rerender(); }));
     if (can("message")) {
       acts.push(button("Ask assistant to fix", "", function (ev) { askToFix(item, ev.currentTarget); }));
@@ -889,7 +1023,9 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     zoom = 1;
     fitMode = "auto";
     panX = panY = 0;
-    FRAME.classList.remove("paper-dark");
+    FRAME.classList.remove("paper-dark", "zoomed");
+    updateVersions(item);
+    $("askRow").hidden = !(item && item.code && can("message"));
     if (!item) {
       showEmpty("No diagram in this tool result.");
       setStatus("No diagram data in tool result.", true);
@@ -995,8 +1131,8 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
       }).then(function (result) {
         var data = extractStructured(result);
         if (data && data.content_base64) {
-          items[idx] = Object.assign({}, item, data, { output_format: data.output_format || inlineFormat(item),
-            url: data.url || item.url, playground: data.playground || item.playground, _previewTried: true });
+          replaceItem(idx, Object.assign({}, item, data, { output_format: data.output_format || inlineFormat(item),
+            url: data.url || item.url, playground: data.playground || item.playground, _previewTried: true }));
         }
       }).catch(function () { /* links stay usable */ }).finally(function () {
         setBusy(false);
@@ -1413,6 +1549,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
         if (item._draft != null && item._draft !== args.code) items[idx]._draft = item._draft;
         // The source the user sent is the truth (a bounded result may omit it).
         items[idx].code = args.code;
+        addVersion(item, items[idx]);
         if (idx === current) renderItem();
         if (!isFailed(items[idx])) {
           if (idx === current && view === "source" && items[idx]._draft == null) setView("diagram");
@@ -1428,11 +1565,11 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
   }
 
   /** Tell the model what the user now sees (theme, format, edited source). */
-  function shareContext(item) {
+  function shareContext(item, action) {
     if (!can("updateModelContext") || !item) return;
     var code = String(item.code || "");
     if (code.length > MAX_CONTEXT_SOURCE) code = code.slice(0, MAX_CONTEXT_SOURCE) + "\n…";
-    var text = "In the UML-MCP viewer the user re-rendered the " + (item.diagram_type || "") +
+    var text = "In the UML-MCP viewer the user " + (action || "re-rendered") + " the " + (item.diagram_type || "") +
       " diagram" + (item.theme ? " with theme " + item.theme : "") +
       " as " + String(item.output_format || "").toUpperCase() + "." +
       (safeUrl(item.url) ? " Render URL: " + safeUrl(item.url) : "") +
@@ -1446,18 +1583,42 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     }).catch(function () { /* optional host feature */ });
   }
 
-  function askToFix(item, btn) {
+  /** ui/message: content is a ContentBlock[]; a host may also decline with isError. */
+  function sendToAssistant(text) {
+    return request("ui/message", { role: "user", content: [{ type: "text", text: text }] })
+      .then(function (reply) {
+        if (reply && reply.isError) throw new Error("the host declined the message");
+      });
+  }
+
+  function sourceBlock(item) {
     var code = String(SOURCE_EDIT.value || item.code || "");
-    if (code.length > MAX_CONTEXT_SOURCE) code = code.slice(0, MAX_CONTEXT_SOURCE) + "\n…";
+    var cut = code.length > MAX_MESSAGE_SOURCE;
+    return "```\n" + (cut ? code.slice(0, MAX_MESSAGE_SOURCE) : code) + "\n```" +
+      (cut ? "\n(The source is longer; only its start is shown.)" : "");
+  }
+
+  function askToFix(item, btn) {
     var detail = item.error_detail || {};
-    var text = "The " + (item.diagram_type || "") + " diagram failed to render: " +
+    btn.disabled = true;
+    sendToAssistant("The " + (item.diagram_type || "") + " diagram failed to render: " +
       String(item.error || "unknown error") +
       (detail.line ? " (line " + detail.line + ")" : "") +
-      ". Please fix the source and render it again.\n\n```\n" + code + "\n```";
-    btn.disabled = true;
-    request("ui/message", { role: "user", content: { type: "text", text: text } })
+      ". Please fix the source and render it again.\n\n" + sourceBlock(item))
       .then(function () { btn.textContent = "Sent to assistant ✓"; })
       .catch(function (err) { btn.disabled = false; setStatus("Could not send: " + errorText(err), true); });
+  }
+
+  /** Send the user's request with the source they are looking at, unsaved edits included. */
+  function askForChange() {
+    var item = items[current], input = $("askInput"), text = input.value.trim();
+    if (!item || !text || input.disabled) return;
+    input.disabled = $("askBtn").disabled = true;
+    sendToAssistant(text + "\n\nThis is about the " + (item.diagram_type || "") + " diagram in the viewer" +
+      (item.theme ? " (theme " + item.theme + ")" : "") + ". Current source:\n" + sourceBlock(item))
+      .then(function () { input.value = ""; setStatus("Sent to assistant", "ok"); })
+      .catch(function (err) { setStatus("Could not send: " + errorText(err), true); })
+      .finally(function () { input.disabled = false; $("askBtn").disabled = !input.value.trim(); });
   }
 
   // ------------------------------------------------------------ host notifications
@@ -1710,28 +1871,69 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
       .then(function (result) { setDisplayMode((result && result.mode) || want); })
       .catch(function () { setStatus("Fullscreen is not available in this host.", true); });
   });
+  /** Start (or restart) the gesture that matches the pointers now on the canvas. */
+  function beginGesture() {
+    var points = Array.from(pointers.values());
+    panStart = pinch = null;
+    if (points.length === 1) {
+      panStart = { x: points[0].x, y: points[0].y, panX: panX, panY: panY };
+    } else if (points.length === 2) {
+      pinch = Object.assign(spread(points), { zoom: zoom, panX: panX, panY: panY });
+    }
+    FRAME.classList.toggle("panning", points.length > 0);
+  }
+
+  function spread(points) {
+    var a = points[0], b = points[1];
+    return {
+      size: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      mid: fromCentre((a.x + b.x) / 2, (a.y + b.y) / 2)
+    };
+  }
+
   FRAME.addEventListener("pointerdown", function (event) {
-    if (event.button !== 0 || !media()) return;
-    panStart = { x: event.clientX, y: event.clientY, panX: panX, panY: panY };
-    FRAME.classList.add("panning");
+    if (event.button !== 0 || !media() || pointers.size >= 2) return;
+    engaged = true;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     FRAME.setPointerCapture(event.pointerId);
+    beginGesture();
   });
   FRAME.addEventListener("pointermove", function (event) {
-    if (!panStart) return;
+    var point = pointers.get(event.pointerId);
+    if (!point) return;
+    point.x = event.clientX;
+    point.y = event.clientY;
+    if (pinch) {
+      var now = spread(Array.from(pointers.values()));
+      zoom = clampZoom(pinch.zoom * now.size / pinch.size);
+      var ratio = zoom / pinch.zoom;
+      panX = now.mid.x - (pinch.mid.x - pinch.panX) * ratio;
+      panY = now.mid.y - (pinch.mid.y - pinch.panY) * ratio;
+    } else if (panStart) {
+      panX = panStart.panX + event.clientX - panStart.x;
+      panY = panStart.panY + event.clientY - panStart.y;
+    } else return;
     fitMode = "manual";
-    panX = panStart.panX + event.clientX - panStart.x;
-    panY = panStart.panY + event.clientY - panStart.y;
     applyZoom();
   });
-  function stopPan() { panStart = null; FRAME.classList.remove("panning"); }
-  FRAME.addEventListener("pointerup", stopPan);
-  FRAME.addEventListener("pointercancel", stopPan);
-  FRAME.addEventListener("lostpointercapture", stopPan);
+  function endPointer(event) {
+    if (pointers.delete(event.pointerId)) beginGesture();
+  }
+  FRAME.addEventListener("pointerup", endPointer);
+  FRAME.addEventListener("pointercancel", endPointer);
+  FRAME.addEventListener("lostpointercapture", endPointer);
+  FRAME.addEventListener("pointerleave", function () { if (!pointers.size) engaged = false; });
   FRAME.addEventListener("dblclick", function () { if (media()) fitDiagram(); });
   FRAME.addEventListener("wheel", function (event) {
     if (!media()) return;
+    var pinching = event.ctrlKey || event.metaKey;
+    // Inline, a plain wheel over the canvas belongs to the chat it sits in.
+    if (!pinching && !engaged && displayMode !== "fullscreen") { showZoomHint(); return; }
     event.preventDefault();
-    zoomBy(event.deltaY < 0 ? 1.1 : 1 / 1.1);
+    // Trackpad pinches arrive as many small ctrl+wheel steps, a mouse as big ones.
+    var step = Math.max(-100, Math.min(100, event.deltaMode ? event.deltaY * 33 : event.deltaY));
+    zoomBy(Math.exp(-step * (pinching && Math.abs(step) < 50 ? 0.01 : 0.0015)),
+      fromCentre(event.clientX, event.clientY));
   }, { passive: false });
   document.addEventListener("keydown", function (event) {
     if (event.altKey || event.ctrlKey || event.metaKey ||
@@ -1740,20 +1942,45 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     else if (event.key === "-") { zoomBy(0.8); }
     else if (event.key === "0") { fitMode = "manual"; zoom = 1; panX = panY = 0; applyZoom(); }
     else if (event.key.toLowerCase() === "f") { fitDiagram(); }
+    else if (document.activeElement === FRAME && media() && /^Arrow/.test(event.key)) {
+      fitMode = "manual";
+      if (event.key === "ArrowLeft") panX += 40;
+      else if (event.key === "ArrowRight") panX -= 40;
+      else if (event.key === "ArrowUp") panY += 40;
+      else panY -= 40;
+      applyZoom();
+    }
     else if (event.key === "ArrowRight" && items.length > 1) { current = (current + 1) % items.length; renderItem(); }
     else if (event.key === "ArrowLeft" && items.length > 1) { current = (current + items.length - 1) % items.length; renderItem(); }
     else return;
     event.preventDefault();
   });
   RERENDER_BTN.addEventListener("click", rerender);
+  $("prevVersion").addEventListener("click", function () {
+    var item = items[current];
+    if (item && item._versions) showVersion(item._versions.indexOf(item) - 1);
+  });
+  $("nextVersion").addEventListener("click", function () {
+    var item = items[current];
+    if (item && item._versions) showVersion(item._versions.indexOf(item) + 1);
+  });
+  $("askInput").addEventListener("input", function () { $("askBtn").disabled = !$("askInput").value.trim(); });
+  // No <form>: MCP Apps sandboxes can block submission (see the builder above).
+  $("askInput").addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); askForChange(); }
+  });
+  $("askBtn").addEventListener("click", askForChange);
 
   request("ui/initialize", {
+    protocolVersion: PROTOCOL_VERSION,
     appInfo: { name: "uml-mcp-diagram-viewer", version: "1.4.0" },
     appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] }
   }).then(function (result) {
     hostCaps = (result && result.hostCapabilities) || null;
     applyHostContext(result && result.hostContext);
     notify("ui/notifications/initialized", {});
+    lastHeight = 0; // a size sent before the handshake may have been dropped
+    notifySize();
     if (!media() && !items.length) setStatus("Ready — waiting for tool result…");
   }).catch(function () {
     // Standalone open (no host): keep waiting; tests can inject results via postMessage.

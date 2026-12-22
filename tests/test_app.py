@@ -29,7 +29,9 @@ def test_root_endpoint():
     assert data.get("kroki_encode") == "/kroki_encode"
     assert data.get("status_page") == "/status"
     assert "Link" in response.headers
-    assert response.headers.get("Vary") == "Accept"
+    # CORS adds Origin on top in newer Starlette, so check membership, not equality.
+    vary = {v.strip() for v in response.headers.get("Vary", "").split(",")}
+    assert "Accept" in vary
     link = response.headers["Link"]
     assert 'rel="api-catalog"' in link
     assert 'rel="service-desc"' in link

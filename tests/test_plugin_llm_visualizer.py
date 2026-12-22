@@ -263,6 +263,7 @@ def test_viewer_switches_modes_and_inspects(dtype, tmp_path):
         assert page.inner_text("#inspect-repeat") == "×32"
         yaw = page.evaluate("window.__llmViewer.view.yaw")
         box = page.locator("#scene").bounding_box()
+        assert box is not None
         page.mouse.move(box["x"] + 300, box["y"] + 300)
         page.mouse.down()
         page.mouse.move(box["x"] + 380, box["y"] + 300, steps=4)
