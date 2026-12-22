@@ -156,12 +156,13 @@ tests:
       is_error: true
       contains: Unsupported diagram type
 
-  - name: inline image tool rejects missing arguments
+  # code is optional here: without it the tool opens a starter template
+  - name: inline image tool rejects a missing diagram type
     tags: [errors]
     call: generate_uml_image
     expect:
       is_error: true
-      contains: [diagram_type, code]
+      contains: diagram_type
 
   # --- generate_uml_batch ----------------------------------------------------------
   - name: batch keeps results in submission order
