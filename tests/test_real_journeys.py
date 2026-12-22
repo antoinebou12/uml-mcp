@@ -232,12 +232,18 @@ def _render_problems(base: str, sources: dict[str, tuple[str, str]]) -> dict:
 def test_every_example_and_template_renders(tier_stack):
     """What uml://examples and uml://templates teach agents must actually render."""
     from mcp_core.core.config import MCP_SETTINGS
+    from mcp_core.plugins.loader import plugin_sample
     from tools.kroki.kroki_templates import DiagramExamples, DiagramTemplates
 
     sources: dict[str, tuple[str, str]] = {}
+    # Plugin types are listed only once some test has loaded the plugins.
     for dtype in MCP_SETTINGS.diagram_types:
-        sources[f"example:{dtype}"] = (dtype, DiagramExamples.get_example(dtype))
-        sources[f"template:{dtype}"] = (dtype, DiagramTemplates.get_template(dtype))
+        example = plugin_sample(dtype, "example") or DiagramExamples.get_example(dtype)
+        template = plugin_sample(dtype, "template") or DiagramTemplates.get_template(
+            dtype
+        )
+        sources[f"example:{dtype}"] = (dtype, example)
+        sources[f"template:{dtype}"] = (dtype, template)
     assert _render_problems(tier_stack["base"], sources) == {}
 
 
