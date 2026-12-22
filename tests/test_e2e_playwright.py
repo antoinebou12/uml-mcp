@@ -317,6 +317,41 @@ def test_every_page_renders(browser, server, viewport):
     ctx.close()
 
 
+@pytest.mark.parametrize("viewport", [DESKTOP, MOBILE], ids=["desktop", "mobile"])
+def test_long_docker_error_wraps(browser, server, viewport):
+    """Docker's own error can hold a long path; it must not widen the page."""
+    path = "C:\\Users\\someone\\AppData\\Local\\Docker\\" + "resources\\" * 14
+    detail = f"timed out after 20s: {path}docker.exe compose version"
+    check = {"ok": True, "detail": "ok"}
+    status = {
+        "mode": "local",
+        "kroki": {
+            "url": "http://127.0.0.1:8001",
+            "reachable": True,
+            "version": "0.38.0",
+            "error": None,
+            "companions": {"mermaid": check},
+        },
+        "docker": {
+            "docker": False,
+            "detail": detail,
+            "compose_file": path,
+            "url": None,
+            "containers": [],
+            "command": "uml-mcp kroki up --use",
+        },
+    }
+    ctx, page, errors = _page(browser, server, viewport)
+    page.route("**/admin/api/kroki", lambda route: route.fulfill(json=status))
+    page.goto(f"{server}/admin/#/kroki")
+    card = page.locator("[data-testid=kroki-docker]")
+    card.wait_for()
+    assert detail in card.inner_text()  # the reason stays readable in full
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    assert errors == []
+    ctx.close()
+
+
 def test_theme_toggle_persists(browser, server):
     ctx, page, _ = _page(browser, server, DESKTOP)
     html = page.locator("html")

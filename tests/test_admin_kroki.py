@@ -323,6 +323,21 @@ def test_stack_errors(tmp_path, monkeypatch):
     assert stack.docker_available() == (False, "the Docker daemon is not running")
 
 
+def test_status_reports_a_daemon_that_hangs(tmp_path, monkeypatch):
+    """The CLI answers but the daemon does not: a reason, not a 500."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(stack.shutil, "which", lambda name: "/usr/bin/docker")
+
+    def run(args, **kwargs):
+        if "info" in args:
+            raise subprocess.TimeoutExpired(args, 20)
+        return _done("Docker Compose version v5")
+
+    monkeypatch.setattr(stack.subprocess, "run", run)
+    info = stack.status()
+    assert info["docker"] is False and "timed out" in info["detail"]
+
+
 # ------------------------------------------------------------------- CLI
 def test_cli_kroki_commands(cfg, fake, monkeypatch):
     from mcp_core.cli.app import app

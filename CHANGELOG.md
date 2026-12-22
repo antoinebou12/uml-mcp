@@ -173,6 +173,8 @@ No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
   fix** sends `ui/message` content as an array, so hosts that validate requests accept both.
 - MCP Apps viewer: the host's light or dark theme wins over the desktop's, safe-area insets are
   respected, and panning no longer sends the host a size change per frame.
+- Admin console: a Docker daemon that does not answer shows its error on the Kroki page instead of
+  failing the request, and a long Docker error wraps instead of making the page scroll sideways.
 - Diagram Design examples `process`, `loop` and `dp-integration` rasterised black: the vendor
   script now inlines `:root` CSS custom properties, which resvg does not resolve.
 

@@ -87,7 +87,7 @@ function DockerCard({ status, reload }: { status: KrokiStatus; reload: () => voi
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           <Container className="size-4" /> Local Kroki (Docker)
-          <Badge variant={docker.docker ? "secondary" : "warning"}>{docker.detail}</Badge>
+          <Badge variant={docker.docker ? "secondary" : "warning"} className="max-w-full whitespace-normal wrap-anywhere">{docker.detail}</Badge>
           {docker.containers.length > 0 && <Badge variant={running === 5 ? "success" : "warning"}>{running}/5 running</Badge>}
           {inUse && <Badge variant="success">in use</Badge>}
         </CardTitle>

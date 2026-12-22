@@ -106,11 +106,11 @@ def docker_available() -> tuple[bool, str]:
     """(available, detail) for Docker and the compose plugin."""
     try:
         proc = _run([docker_bin(), "compose", "version"], timeout=20)
+        if proc.returncode != 0:
+            return False, (proc.stderr or "docker compose is not available").strip()
+        daemon = _run([docker_bin(), "info", "--format", "{{.ServerVersion}}"], 20)
     except StackError as exc:
         return False, str(exc)
-    if proc.returncode != 0:
-        return False, (proc.stderr or "docker compose is not available").strip()
-    daemon = _run([docker_bin(), "info", "--format", "{{.ServerVersion}}"], 20)
     if daemon.returncode != 0:
         return False, "the Docker daemon is not running"
     return True, f"Docker {daemon.stdout.strip()}"
