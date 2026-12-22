@@ -22,7 +22,7 @@ import sys
 import threading
 import time
 import zlib
-from collections.abc import Callable, Coroutine, Iterator
+from collections.abc import Callable, Coroutine, Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -141,7 +141,7 @@ class KrokiBackend:
 
 # ---------------------------------------------------------------- real server
 @contextmanager
-def loopback_no_proxy() -> Iterator[None]:
+def loopback_no_proxy() -> Generator[None]:
     """Clients honour HTTP(S)_PROXY; loopback must never go through it."""
     saved = {k: os.environ.get(k) for k in ("NO_PROXY", "no_proxy")}
     for key in saved:
@@ -166,7 +166,7 @@ def loopback_bypasses_proxy() -> Iterator[None]:
 @contextmanager
 def start_stack(
     tmp: Path, kroki_url: str, *, keep_proxy: bool = False, console: bool = False
-) -> Iterator[dict[str, Any]]:
+) -> Generator[dict[str, Any]]:
     """Run app.py (real FastMCP) against ``kroki_url`` with an empty config.
 
     ``console=True`` runs the standalone ``uml-mcp admin`` console instead of

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from typing import Any
 
 from ..core.settings_file import OtelConfig
@@ -81,7 +81,7 @@ def span(
     attributes: Mapping[str, Any] | None = None,
     carrier: Mapping[str, str] | None = None,
     kind: str = "internal",
-) -> Iterator[Any]:
+) -> Generator[Any]:
     """Start a span (child of ``carrier``'s traceparent when given)."""
     if _TRACER is None:
         yield None

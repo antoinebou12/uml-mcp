@@ -17,14 +17,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = ROOT / "vendor" / "plantuml" / "plantuml.jar"
 
-# PlantUML 1.2025.4 — update tag + sha256 together when bumping.
-PLANTUML_TAG = "v1.2025.4"
+# PlantUML 1.2026.10 — update tag + sha256 together when bumping.
+PLANTUML_TAG = "v1.2026.10"
 PLANTUML_URL = (
     "https://github.com/plantuml/plantuml/releases/download/"
     f"{PLANTUML_TAG}/plantuml-{PLANTUML_TAG.lstrip('v')}.jar"
 )
-# Leave empty to skip digest verification (still fine for local use).
-PLANTUML_SHA256 = ""
+# Digest published by GitHub for the release asset; the download is rejected on mismatch.
+PLANTUML_SHA256 = "e9bc9e6b2eb715e8c0c929f3dcb5fc1923be13f37599b09c293c66d354e88686"
 
 
 def _sha256(path: Path) -> str:
@@ -58,15 +58,14 @@ def main() -> int:
     tmp = out.with_suffix(out.suffix + ".partial")
     print(f"Downloading {PLANTUML_URL}")
     urllib.request.urlretrieve(PLANTUML_URL, tmp)
-    if PLANTUML_SHA256:
-        got = _sha256(tmp)
-        if got.lower() != PLANTUML_SHA256.lower():
-            tmp.unlink(missing_ok=True)
-            print(
-                f"SHA-256 mismatch: expected {PLANTUML_SHA256}, got {got}",
-                file=sys.stderr,
-            )
-            return 1
+    got = _sha256(tmp)
+    if got != PLANTUML_SHA256:
+        tmp.unlink(missing_ok=True)
+        print(
+            f"SHA-256 mismatch: expected {PLANTUML_SHA256}, got {got}",
+            file=sys.stderr,
+        )
+        return 1
     tmp.replace(out)
     print(f"Wrote {out} ({out.stat().st_size} bytes)")
     print(

@@ -12,6 +12,7 @@ import json
 import re
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import cast
 
 from fastmcp import Client
 
@@ -121,8 +122,6 @@ sel.addEventListener('change',render);
 
 
 class Handler(SimpleHTTPRequestHandler):
-    server: ThreadingHTTPServer
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(OUT), **kwargs)
 
@@ -141,9 +140,10 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(404)
             return
         origin = self.headers.get("Origin")
+        port = cast(ThreadingHTTPServer, self.server).server_port
         allowed_origins = {
-            f"http://127.0.0.1:{self.server.server_port}",
-            f"http://localhost:{self.server.server_port}",
+            f"http://127.0.0.1:{port}",
+            f"http://localhost:{port}",
         }
         try:
             length = int(self.headers.get("Content-Length", 0))
