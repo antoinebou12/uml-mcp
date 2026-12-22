@@ -9,6 +9,8 @@ No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
 
 ### Added
 
+- `generate_uml`, `generate_uml_image` and `generate_uml_batch` also carry ChatGPT's
+  `openai/outputTemplate` alias for the viewer, next to the standard `ui.resourceUri`.
 - MCP Apps viewer: **Ask assistant** sends a requested change with the current source, unsaved
   edits included; re-renders are kept as versions you can step through, and a failed render
   offers **Restore last good version**.

@@ -166,6 +166,12 @@ async def test_render_invocation_labels(apps_server: FastMCP) -> None:
         tools = {t.name: t for t in await client.list_tools()}
         for name in ("generate_uml", "generate_uml_image", "rerender_diagram"):
             meta = tools[name].meta
+            if name != "rerender_diagram":
+                assert (
+                    meta["openai/outputTemplate"]
+                    == meta["ui"]["resourceUri"]
+                    == DIAGRAM_VIEWER_URI
+                )
             assert meta["openai/toolInvocation/invoking"] == "Rendering diagram…"
             assert meta["openai/toolInvocation"] == {
                 "invoking": "Rendering diagram…",
