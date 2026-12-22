@@ -544,6 +544,12 @@ def register_tools_with_server(server: Any) -> list[str]:
                 "openai/toolInvocation": {"invoking": invoking, "invoked": invoked},
             }
 
+            # Keep the ChatGPT compatibility alias on model-facing render tools.
+            if tool_name in _RENDER_TOOL_NAMES or tool_name == "generate_uml_batch":
+                from ..apps.diagram_viewer import DIAGRAM_VIEWER_URI
+
+                tool_kwargs["meta"]["openai/outputTemplate"] = DIAGRAM_VIEWER_URI
+
         try:
             dec = server_any.tool(**tool_kwargs)
             dec(protocol_handler)

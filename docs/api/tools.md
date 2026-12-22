@@ -12,7 +12,7 @@ tags:
 
 ### MCP Apps diagram viewer
 
-`generate_uml` and `generate_uml_image` advertise MCP Apps metadata (`_meta.ui.resourceUri` → `ui://uml-mcp/diagram-viewer`). Hosts that negotiate the `io.modelcontextprotocol/ui` extension can open that sandboxed HTML resource and display the tool result in chat. The viewer uses `structuredContent` already returned by the tool (PNG/JPEG from `content_base64`, sanitized SVG, or URL/playground text when bytes are absent). It does not call Kroki. Hosts without Apps support keep the usual markdown image and `ImageContent` blocks.
+`generate_uml` and `generate_uml_image` advertise MCP Apps metadata (`_meta.ui.resourceUri` → `ui://uml-mcp/diagram-viewer`). Hosts that negotiate the `io.modelcontextprotocol/ui` extension can open that sandboxed HTML resource and display the tool result in chat. The same URI is repeated as `openai/outputTemplate` for ChatGPT clients that look for the older key. The viewer uses `structuredContent` already returned by the tool (PNG/JPEG from `content_base64`, sanitized SVG, or URL/playground text when bytes are absent). It does not call Kroki. Hosts without Apps support keep the usual markdown image and `ImageContent` blocks.
 
 App-only helper **`rerender_diagram`** (`_meta.ui.visibility: ["app"]`) lets the viewer change theme/format via host-proxied `tools/call` without exposing a sixth tool to the model. See [Frontend integration](../integrations/frontend.md#mcp-apps-diagram-viewer).
 
