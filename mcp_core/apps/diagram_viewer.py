@@ -743,7 +743,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
     var height = m.offsetHeight || rect.height / zoom;
     if (!width || !height) return 1;
     return clampZoom(Math.min(
-      (FRAME.clientWidth - 32) / width, (FRAME.clientHeight - 72) / height
+      (FRAME.clientWidth - 32) / width, (FRAME.clientHeight - 108) / height // clear of the zoom bar
     ));
   }
 
@@ -904,6 +904,8 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
   function addVersion(previous, next) {
     var versions = previous._versions || (isFailed(previous) ? [] : [previous]);
     var at = versions.indexOf(previous);
+    // The edit lives on in `next`; other unsaved drafts stay with their version.
+    if (previous._draft === next.code) delete previous._draft;
     if (!isFailed(next)) {
       if (at >= 0) versions = versions.slice(0, at + 1);
       versions.push(next);
@@ -916,9 +918,9 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
   function showVersion(index) {
     var item = items[current], version = item && item._versions && item._versions[index];
     if (!version || RERENDER_BTN.disabled) return;
-    delete version._draft;
     items[current] = version;
     renderItem();
+    if (view === "diagram") setView("diagram"); // the class editor must load this source
     shareContext(version, "went back to another version of");
   }
 

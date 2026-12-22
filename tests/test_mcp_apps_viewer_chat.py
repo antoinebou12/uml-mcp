@@ -231,6 +231,39 @@ def test_failed_render_can_restore_the_last_good_version(browser: Any) -> None:
     host.expect(f.locator("#issueCount")).to_be_hidden()
 
 
+def test_unsaved_draft_survives_stepping_through_versions(browser: Any) -> None:
+    host = Host(browser, MESSAGES, {})
+    f = host.frame
+    host.send(RESULT, _svg_result("One", code="graph TD; A-->One"))
+    _rerender(host, "graph TD; A-->Two", _svg_result("Two", code="graph TD; A-->Two"))
+    host.expect(f.locator("#historyLabel")).to_have_text("v2 of 2")
+    f.locator("#tabSource").click()
+    f.locator("#sourceEdit").fill("graph TD; A-->Unsaved")
+    f.locator("#prevVersion").click()
+    host.expect(f.locator("#sourceEdit")).to_have_value("graph TD; A-->One")
+    f.locator("#nextVersion").click()
+    host.expect(f.locator("#sourceEdit")).to_have_value("graph TD; A-->Unsaved")
+
+
+def test_class_editor_loads_the_version_it_shows(browser: Any) -> None:
+    host = Host(browser, MESSAGES, {})
+    f = host.frame
+
+    def result(name: str) -> dict[str, Any]:
+        code = f"@startuml\nclass {name}\n@enduml"
+        return _svg_result(name, diagram_type="class", code=code, editable=True)
+
+    host.send(RESULT, result("First"))
+    host.expect(f.locator("#class-work")).to_be_visible()
+    second = result("Second")
+    _rerender(host, second["structuredContent"]["code"], second)
+    host.expect(f.locator("#historyLabel")).to_have_text("v2 of 2")
+    host.expect(f.locator("#pick")).to_contain_text("Second")
+    f.locator("#prevVersion").click()
+    host.expect(f.locator("#pick")).to_contain_text("First")
+    host.expect(f.locator("#pick")).not_to_contain_text("Second")
+
+
 # ---------------------------------------------------------------- ask the assistant
 
 
