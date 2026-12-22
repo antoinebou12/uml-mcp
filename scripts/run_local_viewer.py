@@ -102,11 +102,12 @@ window.addEventListener('message',async e=>{
  const reply=(result,error)=>{if(m.id!=null)post({jsonrpc:'2.0',id:m.id,...(error?{error:{code:-32000,message:String(error)}}:{result})})};
  try{
   if(m.method==='local/select-example'){sel.value=m.params.type;render()}
-  else if(m.method==='ui/initialize'){reply({protocolVersion:'2026-01-26',hostInfo:{name:'uml-mcp-local-test-host',version:'1'},hostCapabilities:{serverTools:true,openLinks:true,downloadFile:{}},hostContext:{theme:'dark',locale:'en',displayMode:'inline'}});ready=true;render()}
+  else if(m.method==='ui/initialize'){reply({protocolVersion:'2026-01-26',hostInfo:{name:'uml-mcp-local-test-host',version:'1'},hostCapabilities:{serverTools:{},openLinks:{},downloadFile:{},message:{text:{}},updateModelContext:{text:{}}},hostContext:{theme:'dark',locale:'en',displayMode:'inline'}});ready=true;render()}
   else if(m.method==='tools/call')reply(await tool(m.params.name,m.params.arguments||{}));
   else if(m.method==='ui/download-file'){
    for(const item of m.params.contents||[]){const r=item.resource;if(!r||!r.blob)throw Error('No file bytes');const bytes=Uint8Array.from(atob(r.blob),c=>c.charCodeAt(0));const blob=new Blob([bytes],{type:r.mimeType});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=decodeURIComponent(r.uri.split('/').pop())||'diagram';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}reply({});
   }else if(m.method==='ui/open-link'){window.open(m.params.url,'_blank','noopener');reply({})}
+  else if(m.method==='ui/message'){console.info('ui/message',m.params.content.map(c=>c.text).join('\n'));reply({})}
   else if(m.method==='ui/update-model-context')reply({});
   else if(m.id!=null)reply(null,'Unsupported method: '+m.method);
  }catch(err){reply(null,err.message)}

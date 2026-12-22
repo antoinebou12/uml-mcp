@@ -9,6 +9,11 @@ No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
 
 ### Added
 
+- MCP Apps viewer: **Ask assistant** sends a requested change with the current source, unsaved
+  edits included; re-renders are kept as versions you can step through, and a failed render
+  offers **Restore last good version**.
+- MCP Apps viewer: zoom keeps the point under the cursor in place, two fingers pinch, and arrow
+  keys pan the focused canvas.
 - `generate_uml_image` opens a preview by default. Pass `editable=true` to
   start in the editor, or omit `code` for a template. Switch between Diagram
   and Source without discarding a draft. The browser builder at `/builder`
@@ -141,6 +146,12 @@ No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
 
 ### Changed
 
+- Every Python, frontend, GitHub Actions, pre-commit and container pin is on its latest release,
+  including uvicorn 0.58, FastMCP 4.2.11, Kroki 0.38, PlantUML 1.2026.10 and ty 1.5. TypeScript 7
+  stays the separate `typescript-7` alias because typescript-eslint still requires `<6.1`.
+- MCP Apps viewer: inline, the wheel and one finger scroll the chat instead of being captured by
+  the diagram. Click it, hold Ctrl or ⌘, or go fullscreen to zoom with the wheel.
+- `scripts/download_plantuml_jar.py` verifies the SHA-256 of the JAR it downloads.
 - The MCP App view no longer requests nested frame domains: interactive plugin pages load in
   their sandboxed frame through `srcdoc` instead of a `blob:` URL, and `frameDomains` is gone
   from the view's CSP.
@@ -158,6 +169,10 @@ No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
 
 ### Fixed
 
+- MCP Apps viewer: `ui/initialize` sends the required `protocolVersion`, and **Ask assistant to
+  fix** sends `ui/message` content as an array, so hosts that validate requests accept both.
+- MCP Apps viewer: the host's light or dark theme wins over the desktop's, safe-area insets are
+  respected, and panning no longer sends the host a size change per frame.
 - Diagram Design examples `process`, `loop` and `dp-integration` rasterised black: the vendor
   script now inlines `:root` CSS custom properties, which resvg does not resolve.
 

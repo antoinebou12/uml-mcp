@@ -3256,7 +3256,7 @@ dev = [
     { name = "pre-commit", specifier = ">=4.6.0" },
     { name = "pymdown-extensions", specifier = ">=11.0" },
     { name = "pytest", specifier = ">=9.1.1,<10" },
-    { name = "pytest-asyncio", specifier = ">=1.4.0,<2" },
+    { name = "pytest-asyncio", specifier = ">=1.5.0,<2" },
     { name = "pytest-cov", specifier = ">=7.1.0,<8" },
     { name = "ruff", specifier = ">=0.15.15" },
     { name = "tomli", specifier = ">=2.4.1,<3" },
