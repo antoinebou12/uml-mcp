@@ -35,7 +35,6 @@ jobs:
             libcairo2 \
             libfreetype6 \
             libjpeg-dev \
-            libxml2 \
             libxslt1.1 \
             pngquant
 

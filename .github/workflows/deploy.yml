@@ -75,4 +75,3 @@ jobs:
             --suite all \
             --spec-version 2026-07-28 \
             --verbose
-

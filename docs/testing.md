@@ -130,4 +130,3 @@ uv run pytest -m docker tests/test_admin_kroki.py
 In CI, the test job runs Kroki and its companions as service containers. It also installs
 Chromium and Helm, so the local-tier, browser and chart tests run instead of being
 skipped.
-

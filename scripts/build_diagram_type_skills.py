@@ -30,6 +30,7 @@ from tools.kroki.kroki_templates import DiagramExamples, DiagramTemplates
 
 SKILLS_ROOT = ROOT / ".skill" / "skills"
 MAX_DESCRIPTION = 500
+MD_BREAK = "  "  # a Markdown line break; a constant so editors do not strip it
 
 #: Extra notation tips migrated from unpublished per-type MCP prompts.
 NOTATION_TIPS: dict[str, str] = {
@@ -344,8 +345,8 @@ description: >-
 
 # {name} diagram (uml-mcp)
 
-**`diagram_type`:** `{name}`  
-**Backend:** `{backend}`  
+**`diagram_type`:** `{name}`{MD_BREAK}
+**Backend:** `{backend}`{MD_BREAK}
 **Output formats:** {formats}
 
 {catalog_desc}

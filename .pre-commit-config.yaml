@@ -6,8 +6,12 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
+      # Built or vendored files stay byte for byte as their tools wrote them.
       - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+        exclude: &generated ^(mcp_core/admin_ui/dist/|examples/plugins/.*/assets/brands/)
       - id: end-of-file-fixer
+        exclude: *generated
       - id: check-yaml
         args: [--unsafe]
         exclude: ^(examples/example-wireviz\.yaml|deploy/helm/.*/templates/.*)$
