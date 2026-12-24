@@ -63,6 +63,7 @@ MIN_SECRET_LENGTH = 32
 DEFAULT_TTL = 3600
 MAX_TTL = 43200
 MAX_PASSWORD_LENGTH = 1024
+MAX_EMAIL_LENGTH = 320
 MAX_FORM_BYTES = 4096
 MAX_FAILURES = 5
 FAILURE_WINDOW_SECONDS = 900.0
@@ -72,7 +73,7 @@ FAIL_DELAY_SECONDS = 0.5
 _SCRYPT_N, _SCRYPT_R, _SCRYPT_P = 2**15, 8, 1
 _SCRYPT_MAXMEM = 128 * 1024 * 1024
 _SCRYPT_LIMITS = (2**20, 16, 4)  # reject hostile parameters in a supplied hash
-GENERIC_ERROR = "Invalid email or password."
+GENERIC_ERROR = "Wrong email or password. Check both and try again."
 
 PAGE_HEADERS = {
     "Cache-Control": "no-store",
@@ -464,27 +465,81 @@ def password_guards() -> Guards:
 
 # ---------------------------------------------------------------------------- pages
 
+# The console's own palette (frontend/src/index.css). No script, image or web font: the
+# page keeps a CSP that blocks them all, so the diagram reacts through :has() and :valid.
 _PAGE_CSS = """
-:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--fg:#111827;--muted:#6b7280;
---border:#d1d5db;--accent:#2563eb;--danger:#b91c1c}
-@media (prefers-color-scheme:dark){:root{--bg:#0b0f17;--card:#111827;--fg:#f3f4f6;
---muted:#9ca3af;--border:#374151;--accent:#60a5fa;--danger:#fca5a5}}
+:root{color-scheme:light dark;--bg:oklch(.985 .004 85);--field:#fff;
+--fg:oklch(.24 .025 255);--muted:oklch(.48 .02 255);
+--input:oklch(.62 .015 255);--primary:oklch(.47 .14 255);--on-primary:oklch(.99 0 0);
+--danger:oklch(.5 .19 27);--danger-bg:oklch(.96 .02 27)}
+@media (prefers-color-scheme:dark){:root{--bg:oklch(.18 .015 255);
+--field:oklch(.215 .016 255);--fg:oklch(.95 .005 85);--muted:oklch(.73 .015 255);
+--input:oklch(.56 .016 255);--primary:oklch(.74 .12 250);
+--on-primary:oklch(.18 .02 255);--danger:oklch(.78 .14 22);--danger-bg:oklch(.26 .05 22)}}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1rem;
-background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
-main{width:100%;max-width:22rem;background:var(--card);border:1px solid var(--border);
-border-radius:12px;padding:1.5rem}
-h1{margin:0 0 .25rem;font-size:1.25rem}
-p{margin:0 0 1rem;color:var(--muted);font-size:.9rem}
-label{display:block;margin:.75rem 0 .25rem;font-size:.85rem;font-weight:600}
-input{width:100%;padding:.55rem .65rem;border:1px solid var(--border);border-radius:8px;
-background:transparent;color:inherit;font:inherit}
-input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-button{width:100%;margin-top:1.25rem;padding:.6rem;border:0;border-radius:8px;
-background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer}
-.error{margin:0 0 .75rem;padding:.5rem .65rem;border:1px solid var(--danger);
-border-radius:8px;color:var(--danger);font-size:.875rem}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;
+padding:2rem 1.25rem;background:var(--bg);color:var(--fg);
+font:1rem/1.5 "IBM Plex Sans",ui-sans-serif,system-ui,sans-serif}
+main{width:100%;max-width:23rem}
+.brand{display:flex;align-items:center;gap:.625rem;font-weight:600}
+.brand svg{width:2rem;height:2rem;padding:.375rem;border-radius:.375rem;
+background:var(--primary);color:var(--on-primary)}
+.route{display:block;width:100%;height:auto;margin:2rem 0 1.75rem}
+.route rect{fill:var(--bg);stroke:var(--input);stroke-width:1.5}
+.route path{fill:none;stroke:var(--input);stroke-width:1.5}
+.route .on{stroke:var(--primary);stroke-width:2;stroke-dasharray:1;stroke-dashoffset:1;
+transition:stroke-dashoffset .35s ease-out}
+.route text{fill:var(--muted);font-size:12px}
+main:has(#email:valid) .email rect,main:has(#password:valid) .password rect,
+main:has(#email:valid):has(#password:valid) .console rect{
+fill:var(--primary);stroke:var(--primary)}
+main:has(#email:valid) .to-password,
+main:has(#email:valid):has(#password:valid) .to-console{stroke-dashoffset:0}
+main:has(.error):has(#password:invalid) .refused{stroke:var(--danger);stroke-dasharray:4 4}
+h1{margin:2rem 0 0;font-size:1.5rem;line-height:1.25;letter-spacing:-.01em}
+.route+h1{margin-top:0}
+p{margin:.375rem 0 0;color:var(--muted)}
+a{color:var(--primary);text-underline-offset:.2em}
+form{margin-top:1.5rem}
+label{display:block;margin:1rem 0 .375rem;font-size:.875rem;font-weight:600}
+input{width:100%;min-height:2.75rem;padding:.5rem .75rem;border:1px solid var(--input);
+border-radius:.375rem;background:var(--field);color:inherit;font:inherit}
+button{width:100%;min-height:2.75rem;margin-top:1.5rem;padding:.5rem 1rem;border:0;
+border-radius:.375rem;background:var(--primary);color:var(--on-primary);font:inherit;
+font-weight:600;cursor:pointer}
+button:hover{background:color-mix(in oklab,var(--primary) 88%,var(--fg))}
+:is(input,button,a):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.error{margin-top:1.25rem;padding:.625rem .75rem;border-left:3px solid var(--danger);
+background:var(--danger-bg);color:var(--danger);font-size:.9375rem}
+.help{margin-top:1.25rem;font-size:.875rem}
+@media (prefers-reduced-motion:reduce){.route .on{transition:none}}
+@media (forced-colors:active){button{border:1px solid ButtonText}}
 """
+
+DOCS_URL = "https://antoinebou12.github.io/uml-mcp/admin/hosted-vercel/"
+
+_BRAND = (
+    '<div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" aria-hidden="true">'
+    '<rect x="3" y="3" width="7" height="7" rx="1.5"/>'
+    '<rect x="14" y="14" width="7" height="7" rx="1.5"/>'
+    '<path d="M6.5 10v4.5a2 2 0 0 0 2 2H14"/></svg>UML-MCP Console</div>'
+)
+
+#: Email, Password and Console as linked boxes; a link fills in as its field is completed.
+_ROUTE = (
+    '<svg class="route" viewBox="0 0 368 84" aria-hidden="true">'
+    '<path d="M11 24v8a6 6 0 0 0 6 6h145"/>'
+    '<path class="on to-password" pathLength="1" d="M11 24v8a6 6 0 0 0 6 6h145"/>'
+    '<path class="refused" d="M172 48v8a6 6 0 0 0 6 6h169"/>'
+    '<path class="on to-console" pathLength="1" d="M172 48v8a6 6 0 0 0 6 6h169"/>'
+    '<g class="email"><rect x="1" y="4" width="20" height="20" rx="4"/>'
+    '<text x="29" y="18">Email</text></g>'
+    '<g class="password"><rect x="162" y="28" width="20" height="20" rx="4"/>'
+    '<text x="190" y="42">Password</text></g>'
+    '<g class="console"><rect x="347" y="52" width="20" height="20" rx="4"/>'
+    '<text x="367" y="44" text-anchor="end">Console</text></g></svg>'
+)
 
 
 def _page(title: str, body: str) -> str:
@@ -493,33 +548,45 @@ def _page(title: str, body: str) -> str:
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta name="robots" content="noindex,nofollow">'
         f"<title>{escape(title)}</title><style>{_PAGE_CSS}</style></head>"
-        f"<body><main>{body}</main></body></html>"
+        f"<body><main>{_BRAND}{body}</main></body></html>"
     )
 
 
-def login_html(error: str | None = None) -> str:
-    notice = f'<div class="error" role="alert">{escape(error)}</div>' if error else ""
+def login_html(error: str | None = None, email: str = "") -> str:
+    """The sign-in page. ``email`` refills the field after a failed attempt."""
+    notice = described = ""
+    if error:
+        notice = f'<div class="error" id="error" role="alert">{escape(error)}</div>'
+        described = ' aria-describedby="error"'
+    value = f' value="{escape(email[:MAX_EMAIL_LENGTH])}"' if email else ""
+    focus_email, focus_password = ("", " autofocus") if email else (" autofocus", "")
     return _page(
-        "Sign in — UML-MCP admin",
-        "<h1>UML-MCP admin</h1><p>Sign in to continue.</p>"
+        "Sign in to UML-MCP Console",
+        f"{_ROUTE}<h1>Sign in</h1>"
+        "<p>See this server's activity, limits and settings. "
+        "Nothing can be changed from here.</p>"
         f"{notice}"
         f'<form method="post" action="{LOGIN_PATH}">'
         '<label for="email">Email</label>'
         '<input id="email" name="email" type="email" autocomplete="username" '
-        'required maxlength="320" autofocus>'
+        f'required maxlength="{MAX_EMAIL_LENGTH}"{value}{described}{focus_email}>'
         '<label for="password">Password</label>'
         '<input id="password" name="password" type="password" '
-        'autocomplete="current-password" required maxlength="1024">'
-        '<button type="submit">Sign in</button></form>',
+        f'autocomplete="current-password" required maxlength="{MAX_PASSWORD_LENGTH}"'
+        f"{described}{focus_password}>"
+        '<button type="submit">Sign in</button></form>'
+        f'<p class="help">Can\'t sign in? <a href="{DOCS_URL}">'
+        "See how access is set up</a>.</p>",
     )
 
 
 def logout_html() -> str:
     return _page(
-        "Sign out — UML-MCP admin",
-        "<h1>Sign out?</h1><p>This ends your admin session on this device.</p>"
+        "Sign out of UML-MCP Console",
+        "<h1>Sign out?</h1><p>This ends your session on this device.</p>"
         '<form method="post" action="/admin/logout">'
-        '<button type="submit">Sign out</button></form>',
+        '<button type="submit">Sign out</button></form>'
+        f'<p class="help"><a href="{ADMIN_HOME}">Back to the console</a></p>',
     )
 
 
@@ -608,7 +675,8 @@ def add_login_routes(router: APIRouter) -> None:
         THROTTLE.record_failure(ip)
         logger.warning("admin login failed ip=%s", ip)
         await asyncio.sleep(FAIL_DELAY_SECONDS)
-        return _html(login_html(GENERIC_ERROR), status=401)
+        page = login_html(GENERIC_ERROR, form.get("email", "").strip())
+        return _html(page, status=401)
 
     @router.get("/admin/logout", include_in_schema=False)
     async def logout_form(request: Request) -> Response:

@@ -10,6 +10,8 @@ on:
       - "mcp_core/**"
       - "tests/test_mcp_2026.py"
       - "tests/mcp-2026-expected-failures.yml"
+      - "tests/mcp_conformance_server.py"
+      - "uv.lock"
       - "pyproject.toml"
       - "vercel.json"
       - ".github/workflows/mcp-2026-conformance.yml"
@@ -38,7 +40,7 @@ jobs:
         with:
           node-version: "26"
 
-      - name: Start UML-MCP in Vercel-compatible stateless mode
+      - name: Start UML-MCP plus the suite's fixtures in Vercel-compatible stateless mode
         env:
           FASTMCP_STATELESS_HTTP: "true"
           MCP_MEMORY_ONLY: "true"
@@ -46,7 +48,7 @@ jobs:
           MCP_OUTPUT_DIR: /tmp/diagrams
           VERCEL_OUTPUT_DIR: /tmp/diagrams
         run: |
-          uv run uvicorn app:app --host 127.0.0.1 --port 8766 > /tmp/uml-mcp.log 2>&1 &
+          uv run uvicorn tests.mcp_conformance_server:app --host 127.0.0.1 --port 8766 > /tmp/uml-mcp.log 2>&1 &
           echo $! > /tmp/uml-mcp.pid
           for i in {1..30}; do
             if curl --fail --silent http://127.0.0.1:8766/health | jq -e '.status == "healthy"' >/dev/null; then

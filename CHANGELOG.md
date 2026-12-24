@@ -9,6 +9,10 @@ No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
 
 ### Added
 
+- Hosted admin login: a new sign-in page in the console's own style, with dark mode and a small
+  diagram that fills in as the fields are completed. A failed sign-in keeps the typed email.
+- MCP 2026 conformance runs against the real app plus the suite's own fixtures, and CI fails on
+  any gap that is not listed. 38 of 40 scenarios pass, up from 13.
 - `generate_uml`, `generate_uml_image` and `generate_uml_batch` also carry ChatGPT's
   `openai/outputTemplate` alias for the viewer, next to the standard `ui.resourceUri`.
 - MCP Apps viewer: **Ask assistant** sends a requested change with the current source, unsaved
