@@ -43,6 +43,7 @@ If the email, a password or a valid session secret is missing, `/admin` returns 
   Vercel overwrites `x-forwarded-for` / `x-real-ip`, so those identify the client there.
   The counter is **per process**: on serverless each instance counts separately, so also add a
   Vercel WAF rate-limit rule on `POST /admin/login`.
+- After a failed sign-in the page keeps the typed email (escaped) and never the password.
 - The login page has no JavaScript and a strict CSP; every admin response is `no-store`.
 
 ## Rotating credentials

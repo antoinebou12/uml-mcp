@@ -1,6 +1,7 @@
 # MCP 2026-07-28 conformance gaps
 
-- **Priority:** P1   **Size:** L
-- **Blocked on:** FastMCP support for draft features (input-required results, v2 routing headers). 43/84 pass; identical on `main`.
-- **CI:** the failing scenarios are listed in `tests/mcp-2026-expected-failures.yml`, so CI fails only on a new failure or when a listed scenario starts passing.
-- **Unblock:** fastmcp-slim release implementing SEP input-required results; then re-run `.github/workflows/mcp-2026-conformance.yml` and `mcp-tester conformance --dual-run`.
+- **Priority:** P2   **Size:** S
+- **Blocked on:** the MCP SDK (accepts a request without `clientInfo`; reports `serverInfo` in `_meta`, where the suite wants it at the top level). The third gap is deliberate: FastMCP inlines `$defs` in tool schemas for clients that cannot follow `$ref`.
+- **State (2026-12-23):** 38 of 40 scenarios pass. Most earlier failures were missing `test_*` fixtures, not protocol gaps; `tests/mcp_conformance_server.py` now adds them to the real app for CI.
+- **CI:** the two failing scenarios, `server-stateless` and `json-schema-2020-12`, are listed in `tests/mcp-2026-expected-failures.yml`. CI fails on any other failure, or when a listed scenario starts passing. The live site has its own list, because the fixtures are never deployed.
+- **Unblock:** an MCP SDK release that rejects a missing `clientInfo`, or a conformance release that relaxes these checks.

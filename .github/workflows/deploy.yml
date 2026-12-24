@@ -82,19 +82,10 @@ jobs:
           python scripts/smoke_vercel_mermaid_png.py --mcp-url "${VERCEL_URL}/mcp"
 
       - name: Run full deployed MCP 2026-07-28 conformance suite
-        # Two more scenarios cannot pass against a hosted HTTPS site: the DNS rebinding
-        # one accepts only localhost URLs, and the header one always sends plain HTTP,
-        # which Vercel redirects. Both pass in mcp-2026-conformance.yml.
         run: |
-          baseline="${RUNNER_TEMP}/expected-failures.yml"
-          {
-            cat tests/mcp-2026-expected-failures.yml
-            echo "  - dns-rebinding-protection"
-            echo "  - http-header-validation"
-          } > "$baseline"
           npx -y @modelcontextprotocol/conformance@0.2.0-alpha.9 server \
             --url "${VERCEL_URL}/mcp" \
             --suite all \
             --spec-version 2026-07-28 \
-            --expected-failures "$baseline" \
+            --expected-failures tests/mcp-2026-live-expected-failures.yml \
             --verbose

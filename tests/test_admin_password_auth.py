@@ -111,7 +111,8 @@ def test_wrong_email_and_wrong_password_look_identical(client, monkeypatch):
     bad_email = _login(client, email="someone@else.test")
     bad_password = _login(client, password="nope")
     assert bad_email.status_code == bad_password.status_code == 401
-    assert bad_email.text == bad_password.text
+    # The page only echoes back what was typed; nothing else may differ.
+    assert bad_email.text.replace("someone@else.test", EMAIL) == bad_password.text
     assert pa.GENERIC_ERROR in bad_email.text
     assert pa.COOKIE_NAME not in bad_email.headers.get("set-cookie", "")
 
@@ -183,6 +184,24 @@ def test_login_page_security_headers(client, monkeypatch):
     assert "frame-ancestors 'none'" in csp
     assert "form-action 'self'" in csp
     assert "<script" not in response.text
+
+
+def test_failed_login_keeps_the_email_and_never_the_password(client, monkeypatch):
+    _configure(monkeypatch)
+    page = _login(client, password="nope-secret").text
+    assert f'value="{EMAIL}"' in page
+    assert "nope-secret" not in page
+    # The next thing to fix is the password, and the error is announced with the fields.
+    assert page.index("autofocus") > page.index('id="password"')
+    assert page.count('aria-describedby="error"') == 2
+
+
+def test_echoed_email_is_escaped_and_bounded(client, monkeypatch):
+    _configure(monkeypatch)
+    page = _login(client, email='"><script>alert(1)</script>', password="x").text
+    assert "<script" not in page
+    assert "&quot;&gt;&lt;script&gt;" in page
+    assert "a" * (pa.MAX_EMAIL_LENGTH + 1) not in _login(client, email="a" * 900).text
 
 
 def test_login_page_redirects_when_already_signed_in(client, monkeypatch):

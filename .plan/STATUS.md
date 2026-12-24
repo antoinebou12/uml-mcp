@@ -11,7 +11,7 @@ _Last updated: 2026-09-25 (branch `claude/lint-100-real-tests`)_
 | mcp-tester 0.8.0 | conformance 18/20 (GET SSE 405 in stateless mode and foreign-Origin CORS are by design) |
 | mcpx | cannot run here: sandbox blocks mcpplayground.tech; `uml-mcp lint` applies the same rules offline |
 | Docs | `mkdocs build --strict` clean |
-| Conformance (MCP 2026) | 43 passed / 41 failed, same as `main` (see blocked item) |
+| Conformance (MCP 2026) | 38 of 40 scenarios pass against the app plus the suite's fixtures (see blocked item) |
 | Local CI (`act`) | lint ✅ · test ✅ 755 passed (browser/helm installs and artifact upload skipped under act) · frontend ✅ |
 | Public endpoint | https://uml-mcp.vercel.app/mcp, auth off by design |
 
