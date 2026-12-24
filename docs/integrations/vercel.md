@@ -26,4 +26,4 @@ The canonical session schema is `mcp-config-schema.json` in the repository root.
 - Serverless execution limits can end long sessions. Reconnect, or use a
   [Docker deployment](../deploy/docker.md) for a long-running server.
 
-The deployment workflow waits for Vercel and runs MCP conformance checks.
+The deployment workflow waits for Vercel and runs MCP conformance checks. Known gaps are listed in `tests/mcp-2026-expected-failures.yml`. The hosted admin login check is off by default; run the workflow by hand with `check_admin_login` to include it.
