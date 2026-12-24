@@ -10,6 +10,11 @@ on:
         required: false
         type: string
         default: "https://uml-mcp.vercel.app"
+      check_admin_login:
+        description: "Also sign in to the hosted admin console"
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       vercel_url:
@@ -17,6 +22,11 @@ on:
         required: false
         type: string
         default: "https://uml-mcp.vercel.app"
+      check_admin_login:
+        description: "Also sign in to the hosted admin console"
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   test-deployment:
@@ -50,6 +60,9 @@ jobs:
           exit 1
 
       - name: Smoke admin email + password login
+        # Off by default: it fails until the ADMIN_* secrets match the Vercel variables.
+        # Run this workflow by hand with check_admin_login to test the hosted login.
+        if: ${{ inputs.check_admin_login }}
         # Credentials only via env (never argv). The script skips itself when the
         # secrets are not configured and only warns while /admin is still 404 (the
         # Vercel variables may not be set yet); add --require-enabled to enforce it.
