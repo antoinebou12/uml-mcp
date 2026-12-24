@@ -158,6 +158,13 @@ jobs:
           print("wheel layout OK")
           PY
 
+      - name: Check the package as PyPI and a new user would
+        run: |
+          uvx twine check --strict dist/*
+          uv venv /tmp/fresh --python ${{ matrix.python-version }}
+          uv pip install --python /tmp/fresh/bin/python dist/*.whl
+          cd /tmp && /tmp/fresh/bin/uml-mcp --help
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -235,6 +242,9 @@ jobs:
       (needs.bump-version.result == 'success' || needs.bump-version.result == 'skipped') &&
       ((github.event_name == 'workflow_dispatch' && github.event.inputs.publish_to_pypi == 'true') || github.event_name == 'release')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -289,12 +299,9 @@ jobs:
           PY
 
       - name: Publish package to PyPI
-        env:
-          TWINE_USERNAME: __token__
-          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        # Trusted publishing: PyPI accepts this workflow's identity, so there is no token to store.
         run: |
-          uv pip install twine
-          uv run twine upload dist/*
+          uv publish --trusted-publishing always
           echo "Published version ${{ env.NEW_VERSION }} to PyPI"
 
       - name: Create release artifact

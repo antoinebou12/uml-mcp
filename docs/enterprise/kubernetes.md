@@ -17,8 +17,8 @@ no sticky sessions and no Redis.
 No public image is published yet:
 
 ```bash
-docker build -t myregistry.azurecr.io/uml-mcp:1.4.0 .
-docker push myregistry.azurecr.io/uml-mcp:1.4.0
+docker build -t myregistry.azurecr.io/uml-mcp:1.5.0 .
+docker push myregistry.azurecr.io/uml-mcp:1.5.0
 ```
 
 ## 2. Secrets (entra-proxy only)

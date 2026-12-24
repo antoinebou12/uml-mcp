@@ -1973,7 +1973,7 @@ _DIAGRAM_VIEWER_HTML = r"""<!DOCTYPE html>
 
   request("ui/initialize", {
     protocolVersion: PROTOCOL_VERSION,
-    appInfo: { name: "uml-mcp-diagram-viewer", version: "1.4.0" },
+    appInfo: { name: "uml-mcp-diagram-viewer", version: "1.5.0" },
     appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] }
   }).then(function (result) {
     hostCaps = (result && result.hostCapabilities) || null;

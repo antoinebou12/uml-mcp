@@ -92,7 +92,7 @@ try:
 
     _APP_VERSION = _SETTINGS_FOR_VERSION.version
 except Exception:  # noqa: BLE001 - keep the app importable without optional modules
-    _APP_VERSION = "1.4.0"
+    _APP_VERSION = "1.5.0"
 
 # OpenAPI tag groups for Swagger UI / ReDoc
 TAG_REST = "rest"

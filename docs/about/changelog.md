@@ -15,7 +15,7 @@ Release notes and tagged versions live on GitHub:
 
     Use GitHub's "Watch → Custom → Releases" to get an email or notification on every release.
 
-## Unreleased
+## 1.5.0
 
 - Interactive and custom diagram plugins ship with `uml-mcp`: [stack diagrams](../plugins/stack-diagram.md), [archify](../plugins/archify.md) (architecture, workflow, sequence) and the [LLM visualizer](../plugins/llm-visualizer.md), alongside D3, which now draws real brand logos. Vercel enables all four; elsewhere run `uml-mcp plugins enable <name>`. The full release history is in [CHANGELOG.md](https://github.com/antoinebou12/uml-mcp/blob/main/CHANGELOG.md).
 - New plugin `uml-mcp-plugin-d3` (in `examples/plugins`): `d3_force`, `d3_architecture` and `d3_topology` diagrams as an interactive HTML page (zoom, pan, draggable boxes, light and dark theme, export as SVG, PNG or HTML) or a static SVG. Architecture and topology diagrams have nested groups, input and output ports, over 200 cloud and software service names (AWS, Azure, Google Cloud, Kubernetes, on premises, popular software) with category colours, provider badges and your own logos, and arrows routed with A\* that come out straight wherever the layout allows. See the [D3 plugin guide](../plugins/d3.md) and [cloud architecture diagrams](../diagrams/cloud-architecture.md).
