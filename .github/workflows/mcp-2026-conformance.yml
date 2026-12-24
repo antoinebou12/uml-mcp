@@ -9,6 +9,7 @@ on:
       - "api/**"
       - "mcp_core/**"
       - "tests/test_mcp_2026.py"
+      - "tests/mcp-2026-expected-failures.yml"
       - "pyproject.toml"
       - "vercel.json"
       - ".github/workflows/mcp-2026-conformance.yml"
@@ -62,6 +63,7 @@ jobs:
             --url http://127.0.0.1:8766/mcp \
             --suite all \
             --spec-version 2026-07-28 \
+            --expected-failures tests/mcp-2026-expected-failures.yml \
             --verbose
 
       - name: Show server log on failure
