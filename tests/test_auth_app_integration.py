@@ -190,7 +190,7 @@ def test_post_exact_mcp_path_is_not_redirected():
         "with TestClient(app.app) as c:\n"
         "    r = c.post('/mcp', json=body, headers=h, follow_redirects=False)\n"
         "assert r.status_code == 200, (r.status_code, r.text[:200])\n"
-        "assert 'serverInfo' in r.text and '1.4' in r.text\n"
+        "assert 'serverInfo' in r.text and app._APP_VERSION in r.text, r.text[:500]\n"
         "print('ok')\n"
     )
     proc = run_app(
