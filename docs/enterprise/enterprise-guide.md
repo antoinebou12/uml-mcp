@@ -66,7 +66,7 @@ Split the file: auth keys under `auth:`, everything else under `config:`.
 
 ```yaml
 # values-prod.yaml
-image: {repository: contoso.azurecr.io/uml-mcp, tag: "1.4.0"}
+image: {repository: contoso.azurecr.io/uml-mcp, tag: "1.5.0"}
 ingress: {enabled: true, className: nginx, hosts: [mcp.contoso.com],
           tls: [{secretName: uml-mcp-tls, hosts: [mcp.contoso.com]}]}
 auth:

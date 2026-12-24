@@ -1,6 +1,6 @@
 # Default values for uml-mcp.
 # No container image is published yet: build and push your own
-#   docker build -t <registry>/uml-mcp:1.4.0 . && docker push <registry>/uml-mcp:1.4.0
+#   docker build -t <registry>/uml-mcp:1.5.0 . && docker push <registry>/uml-mcp:1.5.0
 image:
   repository: ""          # REQUIRED, e.g. myregistry.azurecr.io/uml-mcp
   tag: ""                 # defaults to .Chart.AppVersion

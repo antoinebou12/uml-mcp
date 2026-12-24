@@ -3,9 +3,12 @@
 All notable changes to UML-MCP are recorded here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/). Dates are the day the GitHub release was published.
-No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0.
+No 1.1.x or 1.2.x versions were ever tagged: 1.0.1 was followed by 1.3.0. The `v1.4.1` tag still
+reports version 1.4.0; its changes are listed under 1.5.0, the first version published to PyPI.
 
 ## [Unreleased]
+
+## [1.5.0] - 2026-12-24
 
 ### Added
 
@@ -373,7 +376,8 @@ First tagged release.
 - GitHub Actions and Docker base images updated, and the docs deploy moved to
   `actions/deploy-pages` v5.
 
-[Unreleased]: https://github.com/antoinebou12/uml-mcp/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/antoinebou12/uml-mcp/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/antoinebou12/uml-mcp/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/antoinebou12/uml-mcp/compare/v1.3.2...v1.4.0
 [1.3.2]: https://github.com/antoinebou12/uml-mcp/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/antoinebou12/uml-mcp/compare/v1.3.0...v1.3.1

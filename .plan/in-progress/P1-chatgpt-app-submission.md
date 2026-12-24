@@ -16,7 +16,7 @@ Submit UML-MCP to the OpenAI Apps directory as the remote server
 
 ## Remaining
 
-- [ ] Upload `dist/uml-mcp-openai-1.4.0.zip` in the OpenAI dashboard.
+- [ ] Upload `dist/uml-mcp-openai-1.5.0.zip` in the OpenAI dashboard.
 - [ ] Set `OPENAI_APPS_CHALLENGE_TOKEN` on Vercel (Production), redeploy, `curl` the
       challenge URL, then press Verify.
 - [ ] Re-record the demo with the new viewer and update `demo_recording_url`.

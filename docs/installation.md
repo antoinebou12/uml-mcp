@@ -25,7 +25,7 @@ shows progress and then starts the setup wizard.
 | Option | Meaning |
 | --- | --- |
 | `--method uv\|pipx\|pip` | Force an installer |
-| `--version 1.4.0` | Pin a version |
+| `--version 1.5.0` | Pin a version |
 | `--extras otel` | Optional extras (`otel` = OpenTelemetry) |
 | `--web` | Run the browser setup form instead of the terminal wizard |
 | `--no-setup` | Install only |
