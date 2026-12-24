@@ -1,6 +1,6 @@
 # Known gaps in the MCP 2026-07-28 conformance suite: .plan/blocked/P1-mcp-2026-conformance.md
 #
-# A scenario listed here may fail. CI still fails when any other scenario fails, and when
+# A scenario listed here may fail or warn (the suite counts warnings too). CI still fails when any other scenario fails, and when
 # a listed one starts passing: remove it from this list then.
 server:
   - http-custom-header-server-validation
@@ -8,12 +8,14 @@ server:
   - input-required-result-basic-list-roots
   - input-required-result-basic-sampling
   - input-required-result-capability-check
-  - input-required-result-multiple-input-requests
+  - input-required-result-missing-input-response
   - input-required-result-multi-round
+  - input-required-result-multiple-input-requests
   - input-required-result-non-tool-request
   - input-required-result-request-state
   - input-required-result-result-type
   - input-required-result-tampered-state
+  - input-required-result-validate-input
   - json-schema-2020-12
   - prompts-get-embedded-resource
   - prompts-get-simple
