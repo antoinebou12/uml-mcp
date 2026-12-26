@@ -8,6 +8,11 @@ reports version 1.4.0; its changes are listed under 1.5.0, the first version pub
 
 ## [Unreleased]
 
+### Changed
+
+- Dependencies: Typer 0.30.1, python-dotenv 1.2.5, Kroki 0.39.0 in the Helm chart, and Vite,
+  Radix UI and IBM Plex 6 in the admin console. Its fonts now ship as WOFF2 only.
+
 ## [1.5.0] - 2026-12-24
 
 ### Added
