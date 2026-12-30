@@ -62,6 +62,15 @@ def entry_points(group: str) -> list[md.EntryPoint]:
 
 def discover() -> list[PluginStatus]:
     """Installed plugins (not loaded), for listings and lint."""
+    return [status for status, _ep in _discover()]
+
+
+def _discover() -> list[tuple[PluginStatus, md.EntryPoint]]:
+    """Installed plugins with their entry points.
+
+    ``entry_points()`` reads the metadata of every installed package, so it runs once per
+    group here rather than once per plugin.
+    """
     from ..core.settings_file import get_app_config
 
     cfg = get_app_config().plugins
@@ -77,16 +86,15 @@ def discover() -> list[PluginStatus]:
                 and ep.name in BUNDLED_RENDERERS
                 and distribution == BUNDLED_DISTRIBUTION
             )
-            out.append(
-                PluginStatus(
-                    name=ep.name,
-                    group=label,
-                    target=ep.value,
-                    distribution=distribution,
-                    version=getattr(dist, "version", None),
-                    enabled=ep.name in enabled or bundled,
-                )
+            status = PluginStatus(
+                name=ep.name,
+                group=label,
+                target=ep.value,
+                distribution=distribution,
+                version=getattr(dist, "version", None),
+                enabled=ep.name in enabled or bundled,
             )
+            out.append((status, ep))
     return out
 
 
@@ -106,12 +114,10 @@ def load_plugins() -> list[PluginStatus]:
 
     cfg = get_app_config().plugins
     STATUS.clear()
-    for status in discover():
+    for status, ep in _discover():
         STATUS.append(status)
         if not status.enabled:
             continue
-        group = TOOLS_GROUP if status.group == "tools" else RENDERERS_GROUP
-        ep = next(e for e in entry_points(group) if e.name == status.name)
         try:
             obj = ep.load()
             if status.group == "tools":

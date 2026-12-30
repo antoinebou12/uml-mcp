@@ -25,7 +25,15 @@ STEP, TURN, OVERLAP, CROSS = 10, 30, 40, 16
 # a little more than open space: bundles of arrows spread out by a lane where there is room.
 NEAR = 8
 LABEL_MARGIN = 3  # clear space kept between a label and a box
-MAX_EXPANSIONS = 60000
+#: The passes of the search: the most grid points to expand, the weight (in quarters) and
+#: the points the whole diagram may have used before the pass is skipped. Small and
+#: medium diagrams never leave the first pass, so their arrows are optimal. A crowded one
+#: gives up a little optimality instead of taking minutes or drawing through a box.
+PASSES: tuple[tuple[int, int, int | None], ...] = (
+    (60_000, 4, 60_000),
+    (6_000, 6, 200_000),
+    (60_000, 12, None),
+)
 #: E, S, W, N: the order in which neighbours are tried (part of the contract with the JS)
 DIRS = ((1, 0), (0, 1), (-1, 0), (0, -1))
 
@@ -57,6 +65,7 @@ class Grid:
         self.rows = math.ceil((max(ys) + pad - self.oy) / cell) + 1
         self.blocked: set[int] = set()
         self.usage: dict[int, int] = {}
+        self.spent = 0  # grid points expanded so far, over all arrows
         for x, y, w, h in rects:
             lo_x = _snap(x - margin, self.ox, cell) - 1
             hi_x = _snap(x + w + margin, self.ox, cell) + 1
@@ -115,67 +124,89 @@ class Grid:
         self.mark([(x, y), (x + w, y), (x + w, y + h), (x, y + h), (x, y)])
 
 
-def _astar(grid: Grid, start: int, goal: int, start_dir: int) -> list[int] | None:
-    cols = grid.cols
-    blocked = grid.blocked - {start, goal}
+def _search(
+    grid: Grid, start: int, goal: int, start_dir: int, limit: int, weight: int
+) -> tuple[list[int] | None, int]:
+    """One A* pass: the path (or None) and how many grid points it expanded.
+
+    ``weight`` is in quarters: 4 finds the cheapest path, 6 one that costs at most 1.5
+    times as much, 12 at most 3 times. The higher it is, the straighter the search heads
+    for the goal and the fewer points it looks at.
+    """
+    cols, rows = grid.cols, grid.rows
+    blocked, usage = grid.blocked, grid.usage.get
     gx, gy = goal % cols, goal // cols
-    g_cost: dict[int, int] = {start * 4 + start_dir: 0}
+    first = start * 4 + start_dir
+    g_cost: dict[int, int] = {first: 0}
     came: dict[int, int] = {}
-    sx, sy = start % cols, start // cols
-    h0 = STEP * (abs(sx - gx) + abs(sy - gy))
-    heap: list[tuple[int, int, int, int]] = [(h0, h0, 0, start * 4 + start_dir)]
-    seq = 0
-    expansions = 0
+    states = [first]
+    h = STEP * (abs(start % cols - gx) + abs(start // cols - gy))
+    # one integer per entry, ordered by f, then h, then age: quicker to compare than tuples
+    heap = [(h * weight << 42) | (h << 21)]
     closed: set[int] = set()
+    expansions = 0
     while heap:
-        _f, _h, _s, state = heapq.heappop(heap)
+        state = states[heapq.heappop(heap) & 0x1FFFFF]
         if state in closed:
             continue
         closed.add(state)
-        idx, d = divmod(state, 4)
+        idx, d = state >> 2, state & 3
         if idx == goal:
             path = [idx]
             while state in came:
                 state = came[state]
-                path.append(state // 4)
+                path.append(state >> 2)
             path.reverse()
-            return path
+            return path, expansions
         expansions += 1
-        if expansions > MAX_EXPANSIONS:
-            return None
-        x, y = idx % cols, idx // cols
-        base = g_cost[state]
+        if expansions > limit:
+            return None, expansions
+        y, x = divmod(idx, cols)
+        base = g_cost[state] + STEP
         for nd in range(4):
-            if nd == (d + 2) % 4:
+            if nd == d ^ 2:
                 continue
             nx, ny = x + DIRS[nd][0], y + DIRS[nd][1]
-            if nx < 0 or ny < 0 or nx >= cols or ny >= grid.rows:
+            if nx < 0 or ny < 0 or nx >= cols or ny >= rows:
                 continue
             nidx = ny * cols + nx
-            if nidx in blocked:
+            if nidx in blocked and nidx != start and nidx != goal:
                 continue
-            cost = base + STEP + (TURN if nd != d else 0)
-            used = grid.usage.get(nidx, 0)
+            cost = base if nd == d else base + TURN
+            used = usage(nidx, 0)
             if used:
-                cost += OVERLAP if used & (1 if nd % 2 == 0 else 2) else CROSS
-            elif (
-                nd % 2 == 0
-            ):  # horizontal: a horizontal arrow in the lane above or below
-                if (ny > 0 and grid.usage.get(nidx - cols, 0) & 1) or (
-                    ny < grid.rows - 1 and grid.usage.get(nidx + cols, 0) & 1
+                cost += OVERLAP if used & (2 if nd & 1 else 1) else CROSS
+            elif nd & 1:  # vertical: a vertical arrow in the lane to the left or right
+                if (nx > 0 and usage(nidx - 1, 0) & 2) or (
+                    nx < cols - 1 and usage(nidx + 1, 0) & 2
                 ):
                     cost += NEAR
-            elif (nx > 0 and grid.usage.get(nidx - 1, 0) & 2) or (
-                nx < cols - 1 and grid.usage.get(nidx + 1, 0) & 2
-            ):  # vertical: a vertical arrow in the lane to the left or right
+            # horizontal: a horizontal arrow in the lane above or below
+            elif (ny > 0 and usage(nidx - cols, 0) & 1) or (
+                ny < rows - 1 and usage(nidx + cols, 0) & 1
+            ):
                 cost += NEAR
             nstate = nidx * 4 + nd
             if cost < g_cost.get(nstate, 1 << 60):
                 g_cost[nstate] = cost
                 came[nstate] = state
-                seq += 1
                 h = STEP * (abs(nx - gx) + abs(ny - gy))
-                heapq.heappush(heap, (cost + h, h, seq, nstate))
+                heapq.heappush(
+                    heap, ((cost * 4 + h * weight) << 42) | (h << 21) | len(states)
+                )
+                states.append(nstate)
+    return None, expansions
+
+
+def _astar(grid: Grid, start: int, goal: int, start_dir: int) -> list[int] | None:
+    """The cheapest path while that is quick to find, else a good one (see ``PASSES``)."""
+    for limit, weight, budget in PASSES:
+        if budget is not None and grid.spent > budget:
+            continue  # a big diagram: go straight to a quicker pass
+        path, expansions = _search(grid, start, goal, start_dir, limit, weight)
+        grid.spent += expansions
+        if path is not None or expansions <= limit:  # found, or there is no way through
+            return path
     return None
 
 

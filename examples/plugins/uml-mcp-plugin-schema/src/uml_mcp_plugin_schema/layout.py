@@ -321,6 +321,7 @@ def layout(schema: Schema) -> Layout:
 # ----------------------------------------------------------------------------- routing
 
 Seg = tuple[float, float, float, float]
+LANE = 5  # runs closer than this read as one line
 
 
 class Router:
@@ -330,8 +331,10 @@ class Router:
 
     def __init__(self, cards: list[Card]):
         self.cards = cards
-        self.used_v: list[tuple[float, float, float]] = []  # x, y1, y2
-        self.used_h: list[tuple[float, float, float]] = []  # y, x1, x2
+        # runs already taken, by their x (vertical) or y (horizontal) in steps of 5, so a
+        # lookup only reads the lanes close enough to matter
+        self.used_v: dict[int, list[tuple[float, float, float]]] = {}  # x, y1, y2
+        self.used_h: dict[int, list[tuple[float, float, float]]] = {}  # y, x1, x2
         self.min_y = min((c.y for c in cards), default=0)
         self.max_y = max((c.bottom for c in cards), default=0)
 
@@ -363,23 +366,24 @@ class Router:
         cost = 0.0
         for (x1, y1), (x2, y2) in itertools.pairwise(points):
             if x1 == x2:
-                lo, hi = sorted((y1, y2))
-                for x, a, b in self.used_v:
-                    if abs(x - x1) < 5 and a < hi and lo < b:
-                        cost += 120
+                used, at, lo, hi = self.used_v, x1, min(y1, y2), max(y1, y2)
             else:
-                lo, hi = sorted((x1, x2))
-                for y, a, b in self.used_h:
-                    if abs(y - y1) < 5 and a < hi and lo < b:
+                used, at, lo, hi = self.used_h, y1, min(x1, x2), max(x1, x2)
+            lane = int(at // LANE)
+            for near in (lane - 1, lane, lane + 1):
+                for pos, a, b in used.get(near, ()):
+                    if a < hi and lo < b and abs(pos - at) < LANE:
                         cost += 120
         return cost
 
     def _claim(self, points: list[tuple[float, float]]) -> None:
         for (x1, y1), (x2, y2) in itertools.pairwise(points):
             if x1 == x2:
-                self.used_v.append((x1, *sorted((y1, y2))))
+                run = (x1, min(y1, y2), max(y1, y2))
+                self.used_v.setdefault(int(x1 // LANE), []).append(run)
             else:
-                self.used_h.append((y1, *sorted((x1, x2))))
+                run = (y1, min(x1, x2), max(x1, x2))
+                self.used_h.setdefault(int(y1 // LANE), []).append(run)
 
     # -- candidates -----------------------------------------------------------------
     def _lanes(self, a: float, b: float) -> list[float]:
