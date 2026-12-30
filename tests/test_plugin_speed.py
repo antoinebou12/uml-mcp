@@ -102,7 +102,7 @@ def test_a_big_diagram_skips_the_slow_passes() -> None:
     assert points[0] == (100, 20) and points[-1] == (400, 20)
 
 
-def _scene() -> tuple[list[list[int]], list[list]]:
+def _scene() -> tuple[list[Any], list[Any]]:
     """A grid of boxes with enough arrows to need all three passes."""
     rng = random.Random(3)
     boxes = [[c * 170, r * 110, 110, 50] for r in range(12) for c in range(12)]
@@ -133,7 +133,7 @@ def test_the_browser_router_agrees_on_a_crowded_diagram(tmp_path: Path) -> None:
         check=True,
     )
     js = json.loads(done.stdout)
-    grid = router.Grid([tuple(b) for b in boxes])
+    grid = router.Grid(boxes)
     py = [
         [list(p) for p in router.route(grid, tuple(a), ad, tuple(b), bd)]
         for a, ad, b, bd in arrows
@@ -150,7 +150,7 @@ def test_the_state_machine_router_is_the_same_search() -> None:
     routes = []
     modules: list[Any] = [router, state_router]
     for module in modules:
-        grid = module.Grid([tuple(b) for b in boxes])
+        grid = module.Grid(boxes)
         routes.append(
             [
                 module.route(grid, tuple(a), ad, tuple(b), bd)
