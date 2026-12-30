@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12, <3.16"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
@@ -1220,7 +1220,7 @@ name = "librt"
 version = "0.17.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "mypy-extensions", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
+    { name = "mypy-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ed/82/9b31a8cd0fe33fde43132f43d2dab766976afc0d3d0763ea6082c4385b22/librt-0.17.0.tar.gz", hash = "sha256:fd18d1f708f78577556a7d76505048b9e3ad6ff61b8d9c91616a5a3f1e6c770b", size = 240190, upload-time = "2026-11-19T14:10:49.327Z" }
 wheels = [
@@ -3091,7 +3091,7 @@ wheels = [
 
 [[package]]
 name = "typer"
-version = "0.32.0"
+version = "0.34.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
@@ -3099,10 +3099,11 @@ dependencies = [
     { name = "pydantic" },
     { name = "rich" },
     { name = "shellingham" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/db/3b/e883abe2e756762a2ba92de4e9f469d350c58889be5403ed33c701d1a78c/typer-0.32.0.tar.gz", hash = "sha256:67415ea9f7c270938ffd3957b026845e4b98127537d731d78f6a71f84f4417a4", size = 216540, upload-time = "2026-12-30T09:55:49.373Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f3/46/5ead6e38b6db53bc6624babc33d599a1823e2f8176bc65bac179a91d0130/typer-0.34.0.tar.gz", hash = "sha256:61cb083a192423e053bdf341f0d52b65112bf057681fffec5874fc4a301d19b9", size = 218644, upload-time = "2026-12-30T18:08:26.943Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1d/88/8ed2c43b269f78ad0bc7537d2ec65492f71fafae2b1569a040895e5a626a/typer-0.32.0-py3-none-any.whl", hash = "sha256:25b1bb0fc2be6150c178fbb2a81af132e661b0778869a565160aa6224c132105", size = 125012, upload-time = "2026-12-30T09:55:47.606Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/aa/b6e0a8ca043ccafae2ec246d2dcc792c841ebfd3d724ce405cce590f232e/typer-0.34.0-py3-none-any.whl", hash = "sha256:68f2838437a9b34d51124d1959c34980bb04f7bd572741a870f400cf57437188", size = 126141, upload-time = "2026-12-30T18:08:25.691Z" },
 ]
 
 [[package]]
@@ -3235,7 +3236,7 @@ requires-dist = [
     { name = "rich", specifier = "==15.0.0" },
     { name = "starlette", specifier = ">=1.6.0,<2.0.0" },
     { name = "tqdm", specifier = ">=4.66.0,<5" },
-    { name = "typer", specifier = "==0.32.0" },
+    { name = "typer", specifier = "==0.34.0" },
     { name = "uvicorn", specifier = ">=0.58,<0.59" },
 ]
 provides-extras = ["otel", "tasks", "code-mode"]
