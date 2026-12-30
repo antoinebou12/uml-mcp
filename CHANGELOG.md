@@ -8,10 +8,22 @@ reports version 1.4.0; its changes are listed under 1.5.0, the first version pub
 
 ## [Unreleased]
 
+### Fixed
+
+- Crowded D3 architecture, topology and state machine diagrams no longer draw arrows through
+  boxes. The arrow router gave up on hard routes and drew a plain line instead; it now carries
+  on with a quicker search.
+
 ### Changed
 
-- Dependencies: Typer 0.30.1, python-dotenv 1.2.5, Kroki 0.39.0 in the Helm chart, and Vite,
-  Radix UI and IBM Plex 6 in the admin console. Its fonts now ship as WOFF2 only.
+- Large plugin diagrams render much faster: an architecture with 150 boxes in about 2 seconds
+  instead of more than 100, a state machine with 150 states in 3 instead of 16, a schema with
+  150 tables in 1 instead of 6, and a force graph with 100 nodes in 1.5 instead of 3.5. The
+  bundled examples look exactly the same.
+- Plugins load faster: the installed packages are read twice at startup instead of 14 times.
+- Dependencies: FastMCP 4.2.12, Typer 0.32.0, python-dotenv 1.2.5, Kroki 0.39.0 in the Helm
+  chart, and Vite, Radix UI, Lucide and IBM Plex 6 in the admin console. Its fonts now ship as
+  WOFF2 only.
 
 ## [1.5.0] - 2026-12-24
 

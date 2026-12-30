@@ -9,7 +9,9 @@
 var UmlRouter = (function () {
   'use strict';
 
-  var STEP = 10, TURN = 30, OVERLAP = 40, CROSS = 16, NEAR = 8, MAX_EXPANSIONS = 60000, LABEL_MARGIN = 3;
+  var STEP = 10, TURN = 30, OVERLAP = 40, CROSS = 16, NEAR = 8, LABEL_MARGIN = 3;
+  // [most points to expand, weight in quarters, points the diagram may have used before]
+  var PASSES = [[60000, 4, 60000], [6000, 6, 200000], [60000, 12, Infinity]];
   var DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // E, S, W, N
 
   function snap(value, origin, cell) {
@@ -34,6 +36,7 @@ var UmlRouter = (function () {
     this.rows = Math.ceil((Math.max.apply(null, ys) + pad - this.oy) / cell) + 1;
     this.blocked = new Set();
     this.usage = new Map();
+    this.spent = 0;  // grid points expanded so far, over all arrows
     for (var k = 0; k < rects.length; k++) {
       var x = rects[k][0], y = rects[k][1], w = rects[k][2], h = rects[k][3];
       var loX = snap(x - margin, this.ox, cell) - 1, hiX = snap(x + w + margin, this.ox, cell) + 1;
@@ -116,7 +119,8 @@ var UmlRouter = (function () {
     return top;
   }
 
-  function astar(grid, start, goal, startDir) {
+  // One pass: { path, expansions }. A weight of 4 finds the cheapest path, 6 one within 1.5x.
+  function search(grid, start, goal, startDir, limit, weight) {
     var cols = grid.cols;
     var gx = goal % cols, gy = Math.floor(goal / cols);
     var sx = start % cols, sy = Math.floor(start / cols);
@@ -124,7 +128,7 @@ var UmlRouter = (function () {
     var startState = start * 4 + startDir;
     gCost.set(startState, 0);
     var h0 = STEP * (Math.abs(sx - gx) + Math.abs(sy - gy));
-    var heap = [[h0, h0, 0, startState]];
+    var heap = [[h0 * weight, h0, 0, startState]];
     var seq = 0, expansions = 0;
     while (heap.length) {
       var state = pop(heap)[3];
@@ -135,10 +139,10 @@ var UmlRouter = (function () {
         var path = [idx];
         while (came.has(state)) { state = came.get(state); path.push(Math.floor(state / 4)); }
         path.reverse();
-        return path;
+        return { path: path, expansions: expansions };
       }
       expansions++;
-      if (expansions > MAX_EXPANSIONS) return null;
+      if (expansions > limit) return { path: null, expansions: expansions };
       var x = idx % cols, y = Math.floor(idx / cols), base = gCost.get(state);
       for (var nd = 0; nd < 4; nd++) {
         if (nd === (d + 2) % 4) continue;
@@ -163,9 +167,20 @@ var UmlRouter = (function () {
           came.set(nstate, state);
           seq++;
           var h = STEP * (Math.abs(nx - gx) + Math.abs(ny - gy));
-          push(heap, [cost + h, h, seq, nstate]);
+          push(heap, [cost * 4 + h * weight, h, seq, nstate]);
         }
       }
+    }
+    return { path: null, expansions: expansions };
+  }
+
+  // The cheapest path while that is quick to find, else a good one (twin of _astar).
+  function astar(grid, start, goal, startDir) {
+    for (var i = 0; i < PASSES.length; i++) {
+      if (grid.spent > PASSES[i][2]) continue;
+      var found = search(grid, start, goal, startDir, PASSES[i][0], PASSES[i][1]);
+      grid.spent += found.expansions;
+      if (found.path || found.expansions <= PASSES[i][0]) return found.path;
     }
     return null;
   }

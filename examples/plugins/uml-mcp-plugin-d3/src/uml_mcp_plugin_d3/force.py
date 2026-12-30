@@ -110,17 +110,36 @@ def place_link_labels(
     rects: list[Rect | None] = [None] * len(links)
     out: list[tuple[float, float, int, int] | None] = [None] * len(links)
 
-    def score(i: int, rect: Rect) -> int:
-        found = sum(1 for c in circles if _circle_meets(c[0], c[1], c[2], rect))
-        found += sum(1 for c in captions if _rects_meet(c, rect))
-        found += sum(
-            1 for j, seg in enumerate(segs) if j != i and segment_meets(seg, rect)
-        )
-        found += sum(
-            1
-            for j, other in enumerate(rects)
-            if j != i and other is not None and _rects_meet(other, rect)
-        )
+    def score(i: int, rect: Rect, limit: int) -> int:
+        """How many things the label's box meets, counting no further than ``limit``."""
+        x1, y1 = rect[0], rect[1]
+        x2, y2 = x1 + rect[2], y1 + rect[3]
+        found = 0
+        for j, (sx1, sy1, sx2, sy2) in enumerate(segs):
+            # most links are nowhere near: skip them before the exact test
+            if (
+                (sx1 < x1 and sx2 < x1)
+                or (sx1 > x2 and sx2 > x2)
+                or (sy1 < y1 and sy2 < y1)
+                or (sy1 > y2 and sy2 > y2)
+                or j == i
+            ):
+                continue
+            if segment_meets(segs[j], rect):
+                found += 1
+                if found >= limit:
+                    return found
+        for cx, cy, r in circles:
+            if _circle_meets(cx, cy, r, rect):
+                found += 1
+        for caption in captions:
+            if _rects_meet(caption, rect):
+                found += 1
+        if found >= limit:
+            return found
+        for j, other in enumerate(rects):
+            if other is not None and j != i and _rects_meet(other, rect):
+                found += 1
         return found
 
     def place(i: int) -> None:
@@ -132,14 +151,14 @@ def place_link_labels(
         step = abs(nx) * bw / 2 + abs(ny) * bh / 2 + 2
         best: tuple[float, float, int, int] = (ax + dx * 0.5, ay + dy * 0.5, 0, 0)
         best_rect: Rect = (best[0] - bw / 2, best[1] - bh / 2, bw, bh)
-        best_score = -1
+        best_score = 1 << 30
         for si, side in enumerate(LABEL_SIDES if search else (0,)):
             for ti, t in enumerate(LABEL_TS if search else (0.5,)):
                 cx = ax + dx * t + nx * step * side
                 cy = ay + dy * t + ny * step * side
                 rect = (cx - bw / 2, cy - bh / 2, bw, bh)
-                found = score(i, rect) if search else 0
-                if best_score < 0 or found < best_score:
+                found = score(i, rect, best_score) if search else 0
+                if found < best_score:
                     best, best_rect, best_score = (cx, cy, ti, si), rect, found
                 if found == 0:
                     break
@@ -153,7 +172,7 @@ def place_link_labels(
     if search:
         for _ in range(2):
             for i, rect in enumerate(rects):
-                if rect is not None and score(i, rect) > 0:
+                if rect is not None and score(i, rect, 1) > 0:
                     place(i)
     return out
 
@@ -244,25 +263,30 @@ def _simulate(
             vel[b][1] -= dy * bias
             vel[a][0] += dx * (1 - bias)
             vel[a][1] += dy * (1 - bias)
+        strength = spec.charge * alpha
         for i in range(n):
+            (xi, yi), ri, (vxi, vyi) = pos[i], radii[i], vel[i]
             for j in range(i + 1, n):
-                dx, dy = pos[j][0] - pos[i][0], pos[j][1] - pos[i][1]
+                pj, vj = pos[j], vel[j]
+                dx, dy = pj[0] - xi, pj[1] - yi
                 d2 = dx * dx + dy * dy
                 if d2 < 1:
                     d2 = math.sqrt(d2) if d2 else 1.0
-                w = spec.charge * alpha / d2
-                vel[i][0] += dx * w
-                vel[i][1] += dy * w
-                vel[j][0] -= dx * w
-                vel[j][1] -= dy * w
-                gap = radii[i] + radii[j] + 6
+                w = strength / d2
+                fx, fy = dx * w, dy * w
+                vxi += fx
+                vyi += fy
+                vj[0] -= fx
+                vj[1] -= fy
+                gap = ri + radii[j] + 6
                 if d2 < gap * gap:  # keep circles apart (the collision force)
                     d = math.sqrt(d2) or 1e-6
                     push = (gap - d) / d * 0.5
-                    vel[i][0] -= dx * push
-                    vel[i][1] -= dy * push
-                    vel[j][0] += dx * push
-                    vel[j][1] += dy * push
+                    vxi -= dx * push
+                    vyi -= dy * push
+                    vj[0] += dx * push
+                    vj[1] += dy * push
+            vel[i][0], vel[i][1] = vxi, vyi
         mx = sum(p[0] for p in pos) / n
         my = sum(p[1] for p in pos) / n
         for i in range(n):
